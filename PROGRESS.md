@@ -1514,3 +1514,33 @@ once per session); GOGC/GOMEMLIMIT review.
 Play with `?fps=1`; if it still feels bad, tap the pill → COPY → paste. The
 report now includes `res=`/`dpr=` — it will show whether the 1080p render
 mode is in play on their machine.
+
+## Session (2026-12-10) — F-055: "Game not loading" — legacy motif path boot death fixed
+
+### Reported
+User console on the live deployment: jsDelivr 403s on roster files, then the
+engine panic at main.lua:1194 loadMotif — `data/ikemen1/system.def: No such
+file or directory` — while the background prefetch kept completing.
+
+### Shipped
+- vfs.js `resolveDataAlias`: `ikemen1/<rest>` → `data/motif1/<rest>` (rooted
+  and bare), `data/system.def|sff` → motif1 counterparts, and a zero-length
+  contents entry no longer satisfies `exists()` — the F-048 motif rename
+  (F-048 deleted `data/ikemen1/`) finally has a legacy alias, mirroring the
+  F-051 icon fix.
+- Boot heal: a persisted config whose Motif names a path that is not raw-
+  shippable is rewritten to the shipped motif and re-persisted (Settings UI
+  stays authoritative for every motif that really exists).
+- `engine-lite:motif` pick canonicalized through the alias table before it
+  reaches the boot args or patches the config.
+- vercel.json (both repos): `/game/engine-fs/file/save/(.*)` → no-cache,
+  exempting unstamped save files from the F-054 immutable catch-all (they
+  must never pin a year-old shipped config).
+- verify-legacy-motif.mjs added: stale-config / legacy-pick + zero-length
+  blob / fresh control, asserting boot + persisted heal.
+
+### Verified
+verify-legacy-motif 3/3 · icon-alias stale+fresh PASS · prefetch-gate PASS
+(37 lazy files warmed) · fps-hud PASS · boot-death suite PASS · prod build
+green. The jsDelivr 403s were transient roster-path refusals (both asset
+repos probe 200 now; the /api/cdn fallback covers them — off the boot path).

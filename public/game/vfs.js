@@ -134,8 +134,24 @@
   // the motif's own directory and never hit this). Unknown vpath + known
   // data/<vpath> => serve the aliased file instead of failing ENOENT, which
   // blanked every lifebar/menu font on the engine's own screens.
+  // Is the scrubbed motif1 tree shipping this motif-relative file? (pak,
+  // manifest, or a non-empty overlay/persisted copy all count.)
+  function motifShipped(rest) {
+    const modern = 'data/motif1/' + rest;
+    if (manifest.has(modern) || packedIndex.has(modern)) return true;
+    const c = contents.get(modern);
+    return !!(c && c.length);
+  }
+
   function resolveDataAlias(vpath) {
-    if (contents.has(vpath) || manifest.has(vpath) || dirs.has(vpath)) return vpath;
+    // An EMPTY contents entry (a zero-length blob a previous visit left
+    // behind - an interrupted download, an evicted mod) must not satisfy
+    // exists(): the engine would open a zero-byte file and die on it. Treat
+    // it as absent so the legacy mappings below can heal the open instead.
+    // Non-legacy engine-created empties (O_CREAT files written later) fall
+    // through unchanged and keep their existing behavior.
+    const cached = contents.get(vpath);
+    if ((cached && cached.length) || manifest.has(vpath) || dirs.has(vpath)) return vpath;
     // The packed build used to ship a byte-identical copy of the motif's
     // system.snd loose under data/ (md5 4125a458..., 3.51MB): nothing
     // references it - the motif resolves `snd = system.snd` relative to its
@@ -165,6 +181,29 @@
         !contents.has(vpath) && !manifest.has(vpath) && !packedIndex.has(vpath)) {
       const m = /_(256|96|48)\.[A-Za-z0-9]+$/.exec(vpath);
       return 'external/icons/icon_' + (m ? m[1] : '256') + '.png';
+    }
+    // F-055: legacy motif paths. State written before the F-048 brand scrub
+    // (persisted configs and theme picks in localStorage, the engine's
+    // binary-bound embedded defaultConfig.ini) still names the motif
+    // directory data/ikemen1/ - the scrub renamed it to data/motif1/ and
+    // shipped neither the old files nor any mapping. The engine's Go
+    // loadMotif PANICS when the motif def open fails ("Can't load motif ...
+    // No such file or directory"), which killed the boot of returning
+    // players whose persisted state named the old path - whichever layer
+    // issued the open. Map ANY unresolvable ikemen1/<rest> request (rooted
+    // or bare - motif-relative font paths arrive without the data/ root)
+    // to the scrubbed motif1 tree; like F-051, the alias keeps healing
+    // every boot.
+    const legacyMotif = /^(?:data\/)?ikemen1\/(.+)$/.exec(vpath);
+    if (legacyMotif && motifShipped(legacyMotif[1])) {
+      return 'data/motif1/' + legacyMotif[1];
+    }
+    // Same crash family for the stock-default motif names: a pre-scrub
+    // embedded default can ask for data/system.def|sff, which the packed
+    // tree stopped shipping when the motif moved under motif1/.
+    if ((vpath === 'data/system.def' || vpath === 'data/system.sff') &&
+        motifShipped(vpath.slice('data/'.length))) {
+      return 'data/motif1/' + vpath.slice('data/'.length);
     }
     if (vpath.startsWith('data/')) return vpath;
     const aliased = 'data/' + vpath;
@@ -1230,6 +1269,36 @@
     // visits override the shipped defaults.
     restorePersisted();
 
+    // F-055: heal a persisted config whose Motif line names a path the packed
+    // tree no longer ships. restorePersisted() loaded it verbatim (the
+    // Settings UI is authoritative - vfs.js deliberately does not overwrite
+    // player values), but a PRE-SCRUB config names data/ikemen1/system.def,
+    // deleted by F-048; the engine's Go loadMotif panics on the failed open
+    // and the whole boot dies. Authoritative does not mean "boot into a
+    // missing theme" - same policy as the stale engine-lite:motif pick:
+    // a missing motif is a boot failure, not a preference. Raw (non-aliased)
+    // check on purpose: if the path only "exists" through the F-055 alias,
+    // the config is still legacy and gets rewritten once, so the engine's
+    // own config reads and future writes carry the shipped path. A valid
+    // player theme (studio pick living in the overlay) still exists raw and
+    // is left untouched.
+    try {
+      const healedCfg = contents.get('save/config.ini');
+      if (healedCfg && healedCfg.length && shippedMotif) {
+        const healedText = new TextDecoder().decode(healedCfg);
+        const hm = /^\s*Motif\s*=\s*(.+)$/mi.exec(healedText);
+        const want = hm ? hm[1].trim() : '';
+        const rawShippable = !!want && (manifest.has(want) || packedIndex.has(want) ||
+          (() => { const c = contents.get(want); return !!(c && c.length); })());
+        if (want && want !== shippedMotif && !rawShippable) {
+          const patchedText = healedText.replace(/^(\s*Motif\s*=\s*).+$/mi, '$1' + shippedMotif);
+          contents.set('save/config.ini', new TextEncoder().encode(patchedText));
+          schedulePersist('save/config.ini');
+          console.log('[vfs] healed legacy motif in saved config: ' + want + ' -> ' + shippedMotif);
+        }
+      }
+    } catch (e) { /* leave config as restored */ }
+
     // --- Settings UI is authoritative for config.ini ---
     //
     // Previously, vfs.js overwrote GameWidth/GameHeight/KeepAspect/
@@ -1574,11 +1643,14 @@
       const pick = localStorage.getItem('engine-lite:motif');
       const cfg = contents.get('save/config.ini');
       if (pick && cfg && exists(pick)) {
-        effectiveMotif = pick;
+        // Canonicalize through the alias table: a legacy ikemen1 pick that
+        // only resolves via the F-055 mapping boots as the motif1 content
+        // and patches the config with the shipped path, not the legacy one.
+        effectiveMotif = resolveDataAlias(pick);
         const text = new TextDecoder().decode(cfg);
         const patched = /^\s*Motif\s*=/mi.test(text)
-          ? text.replace(/^(\s*Motif\s*=\s*).+$/mi, '$1' + pick)
-          : '[Config]\nMotif = ' + pick + '\n' + text;
+          ? text.replace(/^(\s*Motif\s*=\s*).+$/mi, '$1' + effectiveMotif)
+          : '[Config]\nMotif = ' + effectiveMotif + '\n' + text;
         if (patched !== text) {
           contents.set('save/config.ini', new TextEncoder().encode(patched));
           console.log('[vfs] theme: ' + pick);

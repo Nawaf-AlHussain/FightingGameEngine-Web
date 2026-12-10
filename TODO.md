@@ -107,6 +107,21 @@
   (wasm decode/composite ~36s/45s) unchanged — engine-rebuild item.
   verify-prefetch-gate.mjs added (fight.snd warmed at t≈0.4s, engine opens
   <25ms, warmup progress ≥25 files/40s); fps-hud suite updated.
+- ✅ "Game not loading" — legacy motif path boot death (F-055): the F-048
+  rename deleted data/ikemen1/* but shipped no mapping, so pre-scrub
+  persisted configs / theme picks / the engine's embedded defaultConfig.ini
+  still name it and the Go loadMotif panics on the failed open ("Can't load
+  motif ... No such file or directory"). F-051 fixed the icon branch of this
+  crash family; the motif branch was missed. Shipped: resolveDataAlias
+  ikemen1→motif1 mapping (rooted + bare, + data/system.def|sff, + zero-length
+  blob no longer satisfies exists), one-time persisted-config heal re-persisted
+  to localStorage, theme pick canonicalized through the alias table, and
+  /game/engine-fs/file/save/* exempted from the F-054 immutable catch-all
+  (unstamped paths must not pin a year-old shipped config). Verified:
+  verify-legacy-motif.mjs 3/3 (incl. heal persisted to localStorage) +
+  icon-alias + prefetch-gate + fps-hud + boot-death all PASS. The reporter's
+  jsDelivr 403s were transient roster-path refusals (both repos probe 200
+  now; proxy fallback covers them — not on the boot path).
 - [ ] Engine-rebuild perf items (F-053/F-054 deferred): GOGC/GOMEMLIMIT
   tuning review (GC-thrash near the 800/400MiB cap is the leading suspect
   for late-session degradation the sandbox cannot observe), sprite decode
@@ -305,7 +320,7 @@ GOEXPERIMENT=arenas GOWASM=satconv,signext GOOS=js GOARCH=wasm CGO_ENABLED=0 \
 | F-039 | ✅ Fixed | Dead FILL/16:9 toggle removed (display always fits) |
 | F-040 | ✅ Documented | Docs drift — 9 days of shipped work missing from docs |
 
-Full list: FINDINGS.md (F-001 → F-054).
+Full list: FINDINGS.md (F-001 → F-055).
 
 ---
 

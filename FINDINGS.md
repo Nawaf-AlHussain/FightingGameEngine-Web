@@ -2062,3 +2062,72 @@ GOGC/GOMEMLIMIT review. On a REAL cold link the fight still streams its
 lazy set — but engine opens now always win the bandwidth race, the biggest
 fight-critical file is pre-warmed, and warm sessions (now immutable) skip
 the network almost entirely.
+
+## F-055 — "Game not loading": the F-048 motif rename shipped with no legacy alias; returning players' pre-scrub state booted into loadMotif's ENOENT panic
+
+### Reported
+User console on the live deployment (current build): roster fetches 403 from
+jsDelivr, then the engine dies at
+`external/script/main.lua:1194 → [G] loadMotif` —
+`Can't load motif : data/ikemen1/system.def ... No such file or directory`.
+The F-054 background warmup kept running after the panic (fire-and-forget),
+which is why the log ends with healthy-looking prefetch lines.
+
+### Root cause
+F-048 (Oct 28) scrubbed brand strings and renamed the motif tree
+`data/ikemen1/` → `data/motif1/`, deleting the old files. Nothing that STILL
+NAMES the old path was migrated:
+- the persisted `save/config.ini` in localStorage (`engine-vfs12:`) — the
+  engine rewrites config wholesale, so a pre-scrub player's copy says
+  `Motif = data/ikemen1/system.def`;
+- the `engine-lite:motif` Studio theme pick from the same era;
+- the wasm's embedded `defaultConfig.ini` — binary-bound until the next
+  engine rebuild (F-051 documented this for WindowIcon; its Motif line is
+  pre-scrub too).
+
+vfs.js's boot-arg motif (`mixStr('\0motif\0' + effectiveMotif)`, shippedMotif
+read from the shipped config) heals the STARTUP motif, but the Go loadMotif
+open can still arrive from a stale pick, a zero-length leftover blob, or the
+embedded default — and `resolveDataAlias` covered legacy ICON paths (F-051)
+while having NO `ikemen1 → motif1` mapping. One ENOENT → Go panic → boot
+death. F-051 fixed the icon branch of this exact crash family; the motif
+branch was missed. F-054's deploy was coincidental to the reporter's session,
+not causal — the crash path has existed since F-048 for affected browser
+states (which is also why every fresh-context harness passed).
+
+Aggravator found while reproducing: `resolveDataAlias` treated a ZERO-LENGTH
+contents entry (interrupted download / evicted blob) as present, so
+`exists()` passed while the engine's read had nothing usable behind it.
+
+### Fix
+- vfs.js `resolveDataAlias`: any unresolvable `ikemen1/<rest>` open (rooted
+  or bare — motif-relative font paths arrive without the data/ root) maps to
+  `data/motif1/<rest>` when shipped; same for the stock-default
+  `data/system.def|sff` (mirrors the existing `data/system.snd` alias). An
+  EMPTY contents entry no longer satisfies `exists()` — the alias heals the
+  open instead of serving zero bytes.
+- vfs.js boot: a persisted config whose Motif names a path that is not raw-
+  shippable (pak/manifest/non-empty overlay) is rewritten once to the shipped
+  motif and re-persisted. "Settings UI is authoritative" still holds for
+  every motif that actually exists (a studio theme living in the overlay is
+  untouched); a missing motif is a boot failure, not a preference.
+- The `engine-lite:motif` pick is canonicalized through the alias table
+  before it becomes the boot-arg motif or patches the config.
+- vercel.json (both repos): F-054's immutable catch-all on
+  `/game/engine-fs/file/(.*)` also covered UNSTAMPED paths — `save/config.ini`
+  above all — which would pin a year-old shipped config in every visitor's
+  browser. New trailing route `/game/engine-fs/file/save/(.*)` → `no-cache`
+  restores the F-050 contract (stamped lazy files stay immutable).
+
+### Verified
+- NEW verify-legacy-motif.mjs 3/3: stale-config boots AND the persisted
+  config is healed to `data/motif1/system.def` in localStorage; legacy-pick +
+  zero-length ikemen1 blob boots with the config canonicalized; fresh
+  control unchanged.
+- Same-tree regressions: verify-icon-alias stale+fresh PASS (F-051),
+  verify-prefetch-gate PASS (37 lazy files warmed, F-054), verify-fps-hud
+  PASS (F-053), boot-death suite PASS (normal boot / engine-death ErrorState
+  / WebGL2-absent), prod build green.
+- The jsDelivr 403s in the report were transient upstream refusals on the
+  roster path (both asset repos probe 200 now); the downloader's /api/cdn
+  fallback covers them and they never reach the engine boot path.

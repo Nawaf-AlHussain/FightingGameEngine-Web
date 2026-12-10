@@ -75,6 +75,15 @@
       ]
     },
     {
+      "source": "/game/engine-fs/file/save/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
       "source": "/game/(.*)\\.js$",
       "headers": [
         {
