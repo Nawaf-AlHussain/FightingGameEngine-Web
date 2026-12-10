@@ -1544,3 +1544,30 @@ verify-legacy-motif 3/3 · icon-alias stale+fresh PASS · prefetch-gate PASS
 (37 lazy files warmed) · fps-hud PASS · boot-death suite PASS · prod build
 green. The jsDelivr 403s were transient roster-path refusals (both asset
 repos probe 200 now; the /api/cdn fallback covers them — off the boot path).
+NARROWED by F-056: only the stage 403s were transient — the char-side 403s
+are two PERMANENT classes (>20 MB file limit, .cmd extension block).
+
+## Session (2026-12-10) — F-056: "Are there more issues like this?" audit
+
+Re-probed every URL from the incident log and audited all network-fetch
+surfaces. Corrections + findings shipped to FINDINGS/TODO (no code change):
+
+- F-055's "transient 403s" narrowed: stages YES, chars NO. Two PERMANENT
+  jsDelivr classes exist: files >20 MB (hard CDN limit; 13/87 roster chars
+  carry one, up to SPRITES/Venom.sff 55.5 MB) and every .cmd file (87/87
+  chars; bare "Forbidden" — extension refusal, not the '!' quirk).
+- /api/cdn proxy rescue verified end-to-end for both classes (Cyclops.sff
+  26.2 MB → 200 in 2.6 s; DareDevil.cmd → 200). Consequence: the direct-
+  jsDelivr design permanently leaks 20-55 MB per download for those chars
+  through the quota-paid proxy — follow-up candidates filed, none blocks a
+  user today.
+- Same crash family (state naming renamed paths): F-051 + F-055 aliases
+  confirmed LIVE in production (served vfs.js, save/config.ini no-cache,
+  motif1/system.def immutable). Residual: a generic zero-length exists()
+  guard is the one remaining hardening candidate in that family.
+- Clean bills: sw.js never intercepts /game/* or /api/*; prewarm stamped +
+  best-effort; only unstamped engine-fs/file fetch is save/config.ini;
+  assets-manifest failure mode is a select-screen error, not boot death.
+- Audit self-correction logged: a "Daredevil deleted from the repo" reading
+  during the probe was a probe bug (percent-encoded ?v= glued onto the
+  path); exact-case probes show the char intact.

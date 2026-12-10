@@ -121,7 +121,31 @@
   verify-legacy-motif.mjs 3/3 (incl. heal persisted to localStorage) +
   icon-alias + prefetch-gate + fps-hud + boot-death all PASS. The reporter's
   jsDelivr 403s were transient roster-path refusals (both repos probe 200
-  now; proxy fallback covers them — not on the boot path).
+  now; proxy fallback covers them — not on the boot path). NARROWED by F-056:
+  only the stage 403s were transient; the char-side 403s are two PERMANENT
+  classes (>20 MB file limit, .cmd extension block).
+- ✅ "Are there more issues like this?" audit (F-056): every network-fetched
+  surface probed. The incident log's 403s split into TWO PERMANENT jsDelivr
+  classes — files >20 MB ("File size exceeded the configured limit of
+  20 MB": 13/87 roster chars carry one, biggest SPRITES/Venom.sff 55.5 MB)
+  and every .cmd file (bare "Forbidden", extension refusal — 87/87 chars) —
+  plus the genuinely transient stage 403s F-055 described. The /api/cdn
+  proxy rescue covers all of them (verified: Cyclops.sff 26.2 MB → 200 in
+  2.6 s; DareDevil.cmd → 200). Cost note: permanent classes leak 20-55 MB
+  per download through the quota-paid proxy (raw upstream, no-store).
+  Audited clean: sw.js never touches /game/* or /api/*; prewarm stamped +
+  best-effort; only unstamped engine-fs/file fetch is save/config.ini (now
+  no-cache by rule + call site); assets-manifest edge-cached 60s+SWR300.
+  Residual hardening candidate: exists() still satisfies a zero-length
+  contents entry on plain (non-legacy) paths — config covered by the boot
+  heal, generic guard not shipped. Follow-up candidates (none blocks a
+  user today): chunk/second-CDN for >20 MB files, bounded s-maxage for
+  buffered raw-sourced text assets, generic zero-length exists() guard.
+- [ ] F-056 follow-up candidates: >20 MB sff/snd chunking or a second CDN
+  for oversized files (removes the 20-55 MB-per-download proxy leak); edge-
+  cacheable s-maxage for raw-sourced text assets (.cmd/.cns — deliberate
+  decision, poisoning tradeoff documented in the cdn route); generic
+  zero-length exists() guard in vfs.js.
 - [ ] Engine-rebuild perf items (F-053/F-054 deferred): GOGC/GOMEMLIMIT
   tuning review (GC-thrash near the 800/400MiB cap is the leading suspect
   for late-session degradation the sandbox cannot observe), sprite decode
@@ -320,7 +344,7 @@ GOEXPERIMENT=arenas GOWASM=satconv,signext GOOS=js GOARCH=wasm CGO_ENABLED=0 \
 | F-039 | ✅ Fixed | Dead FILL/16:9 toggle removed (display always fits) |
 | F-040 | ✅ Documented | Docs drift — 9 days of shipped work missing from docs |
 
-Full list: FINDINGS.md (F-001 → F-055).
+Full list: FINDINGS.md (F-001 → F-056).
 
 ---
 

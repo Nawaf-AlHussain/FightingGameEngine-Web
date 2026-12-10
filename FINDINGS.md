@@ -2130,4 +2130,85 @@ contents entry (interrupted download / evicted blob) as present, so
   / WebGL2-absent), prod build green.
 - The jsDelivr 403s in the report were transient upstream refusals on the
   roster path (both asset repos probe 200 now); the downloader's /api/cdn
-  fallback covers them and they never reach the engine boot path.
+  fallback covers them and they never reach the engine boot path. (NARROWED
+  by F-056: only the stage 403s were transient — the char-side 403s are two
+  PERMANENT classes: the >20 MB file limit and the .cmd extension block.)
+
+## F-056 — "Are there more issues like this?" audit: the incident log's 403s split into two PERMANENT jsDelivr classes plus one transient; the proxy rescue covers all of them, but 13/87 roster chars leak 20-55 MB per download through the quota-paid proxy
+
+### Context
+F-055 closed with "the jsDelivr 403s were transient upstream refusals (both
+asset repos probe 200 now)". That claim was too broad — it was true only for
+the paths probed (the stages). A full re-probe of every logged URL, plus an
+audit of every network-fetched surface the game has, found the real split.
+
+### The 403 classes (probed 2026-12-10, direct + raw + proxy)
+1. PERMANENT — files over 20 MB: jsDelivr's hard per-file limit (exact body:
+   "File size exceeded the configured limit of 20 MB"). Cyclops.sff is
+   26,232,940 B on raw (HTTP 200 there) and 403 on jsDelivr FOREVER. Roster
+   census (raw content-length HEAD per .sff/.snd): Agent venom.sff 35.9 MB,
+   Cyclops.sff 25.0, DoctorStrange.sff 41.9, Groot4.snd 30.3, M.O.D.O.K.snd
+   20.2, MarvelTemplate.snd (Namor) 21.2, onslaught.sff 32.8 + onslaught.snd
+   42.0, Phoenix.snd 22.8, RHINO_EOH.snd 21.0, Taskmaster.sff 27.9,
+   thanos.sff 36.2, SPRITES/Venom.sff 55.5, Warmachine.sff 26.4 — 13 of 87
+   chars carry at least one. These never load from jsDelivr; every download
+   streams 20-55 MB through /api/cdn → raw.githubusercontent (no-store,
+   streamed >12 MB). Rescue verified: Cyclops.sff → 200, 26.2 MB in 2.6 s.
+2. PERMANENT — every .cmd file (87/87 chars): bare-text "Forbidden" body
+   while sibling .def/.sff/.cns/.act files on the SAME folder serve 200
+   (Cyclops.def 200 / Cyclops.cmd 403; Daredevil.def 200 / DareDevil.cmd
+   403). Size is not the cause (files are 10-50 KB) — this is jsDelivr's
+   extension-based refusal of Windows-executable names, not the '!' quirk
+   the cdn-route comments blame. Rescue verified: DareDevil.cmd via proxy →
+   200. Small bytes, but +1 proxy round-trip per char download, and raw-
+   sourced responses are no-store, so these never edge-cache.
+3. TRANSIENT — the stage files from the report (UIU_Campus.def,
+   Badda_Large_Stage.def, UIU_Gallery.sff): all 200 now, 3/3 repeats. The
+   one class F-055's "transient" wording was actually true for.
+4. Historic quirk — '!' filenames (Thor Odinson ships 'Marvel Now!.act'
+   x3): already handled by the same fallback, documented in the cdn route.
+
+### Cost implication
+The direct-jsDelivr design exists to keep bytes off Vercel Fast Origin
+Transfer (10 GB/mo Hobby). The permanent classes leak that budget: one
+Venom download pushes ~55 MB through the proxy, onslaught ~75 MB combined,
+DoctorStrange ~42 MB. The 10 GB budget ≈ 180 Venom-scale downloads/month,
+then char downloads degrade/fail (the roster still loads; only the big
+.binaries hurt). The .cmd leak is KB-scale per char (negligible bytes, real
+function-invocation count).
+
+### Same crash family (persisted state naming renamed/deleted paths) — status
+- Fixed and live in production (verified on the deployed site 2026-12-10):
+  served vfs.js carries resolveDataAlias (F-051 icons + F-055 ikemen1→motif1,
+  rooted + bare, + data/system.def|sff); save/config.ini serves no-cache
+  (F-055 vercel rule); data/motif1/system.def serves immutable 200.
+- Residual hardening candidate, NOT a live crash: exists() still satisfies a
+  zero-length contents entry on a plain (non-legacy) path — the F-055 heal
+  only covers opens that match a legacy mapping. Practical sources are
+  engine-created save files (persistable() is save/* only, where an O_CREAT
+  empty is intended semantics) and the config case is covered by the boot
+  heal. A generic "empty blob never satisfies exists()" guard would close it.
+
+### Clean bills of health (audited, no issue found)
+- sw.js never intercepts /game/* or /api/* — no service-worker pinning of
+  engine assets, no second cache of the 33 MB binaries.
+- engine-prewarm.ts: stamped immutable URLs, Promise.allSettled, best-effort
+  failure — cannot break boot.
+- The ONLY unstamped /game/engine-fs/file fetch is save/config.ini, fetched
+  with cache:'no-cache' at both call sites and now no-cache by rule.
+- /api/assets-manifest has a single upstream (raw) but is edge-cached
+  s-maxage=60 + SWR 300; its failure mode is a select-screen error, not a
+  boot death.
+- Daredevil "missing from the repo" was a probe artifact of this audit
+  (a percent-encoded ?v= glued onto the URL path 404s a file that does not
+  exist by that name); with exact case the char is intact: .def/.sff 200.
+
+### Follow-up candidates (not shipped — none blocks a user today)
+- Accept + monitor the proxy quota leak, OR split >20 MB sff/snd files into
+  jsDelivr-servable chunks at the assets-repo level, OR add a second CDN
+  for oversized files. Any of the three removes the >20 MB-class leak.
+- Consider making buffered raw-sourced TEXT assets (.cmd/.cns/.air/.def)
+  edge-cacheable with a bounded s-maxage — the poisoning tradeoff here is
+  already documented in the cdn route (content-length rule), so this needs
+  a deliberate decision, not a drive-by.
+- Generic zero-length exists() guard in vfs.js (see residual above).
