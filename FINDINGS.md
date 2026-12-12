@@ -2242,11 +2242,42 @@ the new token: 15 files / 495.3 MB, all UNSPLIT (phase 3 not run).
 
 ### Phases (sequencing is load-bearing; see SPLITTING.md section 3)
 1. DONE (pushed 2026-12-12, live as DemoAssets 51e4a6d): docs + tools; no content touched.
-2. TODO here: character-downloader consumes `parts` (parallel block fetches
-   → concat → whole-file md5 → IndexedDB under the logical path; engine/VFS
-   unchanged; proxy fallback still last resort).
+2. DONE here (2026-12-12 — dormant until the cutover): character-downloader
+   consumes `parts` (parallel block fetches → concat → whole-file md5 →
+   IndexedDB under the logical path; engine/VFS unchanged; proxy fallback
+   still per-block last resort). See the phase-2 subsection below.
 3. DemoAssets cutover (one atomic commit): split + manifest --apply + git rm
-   originals — the tool REFUSES to chain this before phase 2 is deployed.
+   originals — the tool REFUSES to chain this before phase 2 is DEPLOYED.
+
+### Phase 2 — the game-side `parts` consumer (2026-12-12)
+- Types: AssetBlock / SplitFileParts + CharacterInfo.parts (keyed by the
+  original cdnBase-relative file name). fetchSplitFile: parallel per-block
+  fetch on the SAME transport (direct jsDelivr + ?v= stamp; /api/cdn
+  fallback per block), per-block size+md5 enforced, per-block retry across
+  3 rounds (a good block is never re-fetched), ordered concatenation,
+  whole-file size+md5 enforced, Blob out.
+- MD5 landed client-side for this: src/lib/md5.ts (incremental RFC 1321,
+  pure TS — WebCrypto offers no MD5; download-integrity use only).
+  Verified against node:crypto: RFC vectors, random buffers incl.
+  16 MiB+7, chunked-update equivalence.
+- Wiring: downloadCharacter + downloadCharacterToCache union
+  files ∪ parts (charRequiredFiles) and store/inject reassembled bytes
+  under the ORIGINAL names — VFS paths, IndexedDB payload keys, cache-meta
+  name lists and the netplay fingerprint stay stable. Presence checks
+  updated in CharacterSelect + match-prep. Stages never carry parts (the
+  split tool is characters-only).
+- Verified: 24-check bun battery (scripts/verify-f057-parts.ts) — happy
+  path byte-identical with each block fetched once; a corrupted block is
+  retried ALONE (bad block 2 fetches, good block 1); permanent corruption
+  fails transactionally naming the block; tampered size/md5 rejected;
+  non-lexical part names reassemble by manifest order, not path sort.
+  tsc clean; next build 16/16.
+- Memory: transient peak = one reassembled file (the same order the
+  pre-parts path spent materializing the oversized original in one
+  arrayBuffer()); cached payloads stay Blobs (off-heap).
+- Deliberately NOT run: phase 3. This commit must DEPLOY first — old
+  downloaders cannot read `parts`, so a premature cutover breaks the 14
+  affected characters for every current player.
 
 ### Blocker — RESOLVED 2026-12-12
 The game repo's token (user Nawaf-AlHussain) has READ-ONLY access to

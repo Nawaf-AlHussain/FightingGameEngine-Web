@@ -110,8 +110,34 @@ import {
   type CachedAsset,
   type CachedFileData,
 } from './character-cache';
+import { md5Create, md5Update, md5Final, md5Hex } from './md5';
 
 export { isCharacterCached, isStageCached, getCachedCharacterIds, getCachedStageIds };
+
+/** One 16 MB block of a block-partitioned oversized file (F-057; the full
+ *  scheme + tooling live in the asset repo: SPLITTING.md,
+ *  tools/split_oversized.py). */
+export interface AssetBlock {
+  /** Block path relative to cdnBase, e.g. "SPRITES/Venom.sff.part000".
+   *  Blocks are plain binary slices of the original file. */
+  path: string;
+  bytes: number;
+  md5: string;
+}
+
+/** A logical file whose bytes ship as blocks (jsDelivr permanently refuses
+ *  any file over 20 MB). Reassembly = concatenation of `blocks` IN ORDER;
+ *  both digest layers are enforced at download time — per-block md5 (only a
+ *  corrupt block is retried, never the whole 50 MB) and whole-file md5
+ *  (netplay byte-consistency). */
+export interface SplitFileParts {
+  /** Reassembled size in bytes. */
+  size: number;
+  /** md5 of the reassembled whole. */
+  md5: string;
+  /** Blocks in reassembly order. */
+  blocks: AssetBlock[];
+}
 
 export interface CharacterInfo {
   id: string;
@@ -125,6 +151,13 @@ export interface CharacterInfo {
   bundled: boolean;
   cdnBase: string;
   files: string[];
+  /** F-057 block-partitioned oversized files, keyed by the ORIGINAL file
+   *  name relative to cdnBase ("SPRITES/Venom.sff"). At the asset repo's
+   *  phase-3 cutover an oversized name LEAVES `files` and arrives only via
+   *  this map; the reassembled bytes are stored/injected under the original
+   *  name, so the engine's VFS never learns about blocks. Absent on every
+   *  manifest today (dormant until the cutover — see fetchSplitFile). */
+  parts?: Record<string, SplitFileParts>;
   /** Repo-root-relative path of the pre-extracted big-portrait PNG @ 256px
    *  ("portraits/charsMARVEL/Beast.png"). Optional — chars without an
    *  extracted portrait fall back to a letter tile in the UI. */
@@ -190,6 +223,21 @@ export function splitCharRef(ref: string): { source: string; id: string } {
   const i = ref.indexOf('/');
   if (i <= 0) return { source: DEFAULT_SOURCE, id: ref };
   return { source: ref.slice(0, i), id: ref.slice(i + 1) };
+}
+
+/**
+ * Every file a character needs: the manifest `files` list PLUS every
+ * `parts`-split logical file (F-057). At the asset repo's phase-3 cutover an
+ * oversized name LEAVES `files` and arrives only via `parts`, but the VFS,
+ * IndexedDB payload and cache-meta name lists still hold it under the
+ * original name — presence checks must demand both lists. Stages never
+ * carry `parts` (the split tool applies to characters only).
+ */
+export function charRequiredFiles(char: Pick<CharacterInfo, 'files' | 'parts'>): string[] {
+  const splitKeys = Object.keys(char.parts || {});
+  if (splitKeys.length === 0) return char.files;
+  const listed = new Set(char.files);
+  return [...char.files, ...splitKeys.filter((k) => !listed.has(k))];
 }
 
 /**
@@ -475,10 +523,13 @@ export async function downloadCharacter(
 ): Promise<void> {
   const g = globalThis as any;
 
-  // Download all files in parallel for speed
+  // Download all files in parallel for speed. `parts` split files (F-057)
+  // share the same progress budget under their original logical names.
   const files = char.files;
+  const splitParts = char.parts ?? {};
+  const splitNames = Object.keys(splitParts);
   let completed = 0;
-  const total = files.length;
+  const total = files.length + splitNames.length;
   const failed: string[] = [];
 
   // Fetch from the character's OWN source folder (chars, charsMARVEL, ...),
@@ -528,6 +579,36 @@ export async function downloadCharacter(
         failed.push(filename);
       }
     }));
+  }
+
+  // F-057 split files: reassemble blocks → verify both md5 layers → inject
+  // under the ORIGINAL logical name (subdirs kept: chars/<id>/SPRITES/X.sff).
+  for (const logicalName of splitNames) {
+    const vpath = `chars/${char.id}/${logicalName}`;
+    if (g.engineHasFile && g.engineHasFile(vpath)) {
+      completed++;
+      continue;
+    }
+    try {
+      const blob = await fetchSplitFile(
+        splitParts[logicalName],
+        (p) => `${source}/${char.id}/${p}`,
+        assetVersionQuery(char),
+        `${char.id}/${logicalName}`
+      );
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      if (!g.engineInjectFile) {
+        console.error('engineInjectFile not available — vfs.js not loaded?');
+        failed.push(logicalName);
+        continue;
+      }
+      g.engineInjectFile(vpath, buf);
+      completed++;
+      onProgress?.(Math.round((completed / total) * 100), `Downloaded ${logicalName}`);
+    } catch (e) {
+      console.warn(`Error downloading ${logicalName} (parts):`, e);
+      failed.push(logicalName);
+    }
   }
 
   // TRANSACTIONAL: if any files failed, throw so the caller knows the
@@ -724,6 +805,104 @@ async function fetchFileVerified(relPath: string, query: string, filename: strin
   throw new Error('truncated body (content-length mismatch after retry)');
 }
 
+// ===========================================================================
+// F-057: block-partitioned oversized files (the manifest `parts` contract)
+// ===========================================================================
+// jsDelivr permanently refuses any file over 20 MB, so the asset repo stores
+// those files as fixed 16 MB blocks ("<file>.partNNN" beside the logical
+// file) and describes them in an entry-level `parts` map keyed by the
+// ORIGINAL file name relative to cdnBase. The downloader reassembles and
+// verifies BOTH digest layers — per-block md5 (only a corrupt block is
+// retried, never the whole 50 MB) and whole-file md5 (netplay
+// byte-consistency) — then stores the bytes under the original logical name.
+// Blocks ride the same transport as every other asset: direct jsDelivr with
+// the ?v= stamp, /api/cdn proxy fallback per block (raw.githubusercontent
+// serves a fresh commit instantly during the CDN's branch-ref window).
+// Dormant until the asset repo's phase-3 cutover: no manifest entry carries
+// `parts` today and nothing below runs unless one does.
+
+/** Fetch ONE block and enforce its size + md5 against the manifest. */
+async function fetchBlockOnce(
+  relPath: string,
+  query: string,
+  block: AssetBlock,
+  label: string
+): Promise<Uint8Array<ArrayBuffer>> {
+  const res = await fetchAssetResponse(relPath, query);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const buf = new Uint8Array(await res.arrayBuffer());
+  if (buf.byteLength !== block.bytes) {
+    throw new Error(`got ${buf.byteLength}B, manifest says ${block.bytes}B`);
+  }
+  const got = md5Hex(buf);
+  if (got !== block.md5) {
+    throw new Error(`md5 ${got} != manifest ${block.md5}`);
+  }
+  return buf;
+}
+
+/**
+ * Fetch + verify + reassemble one split file. Blocks download in parallel
+ * and are retried PER BLOCK across up to 3 rounds — a good block is never
+ * re-fetched because a neighbour failed or arrived corrupt. Reassembly is
+ * plain concatenation in the manifest's block ORDER, and the result must
+ * match parts.size + parts.md5 before it is trusted (transactional rule:
+ * bad bytes never reach the cache or the VFS). The transient memory peak is
+ * one reassembled file — the same order of magnitude the pre-parts path
+ * spent materializing an oversized original in a single arrayBuffer().
+ */
+export async function fetchSplitFile(
+  parts: SplitFileParts,
+  relPathFor: (blockPath: string) => string,
+  query: string,
+  label: string
+): Promise<Blob> {
+  const n = parts.blocks.length;
+  if (n === 0) throw new Error(`${label}: parts entry with zero blocks`);
+  const bufs: (Uint8Array<ArrayBuffer> | null)[] = new Array(n).fill(null);
+  let pending = parts.blocks.map((_, i) => i);
+  for (let round = 1; round <= 3 && pending.length > 0; round++) {
+    const idxs = pending;
+    pending = [];
+    await Promise.all(idxs.map(async (i) => {
+      const b = parts.blocks[i];
+      try {
+        bufs[i] = await fetchBlockOnce(relPathFor(b.path), query, b, label);
+      } catch (e) {
+        console.warn(`[parts] ${label}: block ${b.path} failed (round ${round}): ${
+          e instanceof Error ? e.message : e
+        }`);
+        pending.push(i);
+      }
+    }));
+  }
+  if (pending.length > 0) {
+    throw new Error(
+      `${label}: ${pending.length}/${n} block(s) failed after 3 rounds (${pending
+        .map((i) => parts.blocks[i].path)
+        .join(', ')})`
+    );
+  }
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  const state = md5Create();
+  let total = 0;
+  for (let i = 0; i < n; i++) {
+    const b = bufs[i];
+    if (!b) throw new Error(`${label}: block ${i} missing after reassembly (internal)`);
+    chunks.push(b);
+    md5Update(state, b);
+    total += b.byteLength;
+  }
+  if (total !== parts.size) {
+    throw new Error(`${label}: reassembled ${total}B, manifest says ${parts.size}B`);
+  }
+  const whole = md5Final(state);
+  if (whole !== parts.md5) {
+    throw new Error(`${label}: reassembled md5 ${whole} != manifest ${parts.md5}`);
+  }
+  return new Blob(chunks);
+}
+
 const SFF_MAGICS = ['ElecbyteSpr', 'AFAICF'];
 const SND_MAGIC = 'ElecbyteSnd';
 
@@ -797,13 +976,15 @@ export async function downloadCharacterToCache(
   const promise = (async () => {
     // Check if already cached (a manifest-version mismatch counts as NOT
     // cached — see CachedMeta.mv in character-cache.ts).
-    if (await isCharacterCached(cacheKey, char.files, charMv)) {
+    if (await isCharacterCached(cacheKey, charRequiredFiles(char), charMv)) {
       emitProgress(entry, 100, `${char.displayName} cached`);
       return;
     }
 
     const files = char.files;
-    const total = files.length;
+    const splitParts = char.parts ?? {};
+    const splitNames = Object.keys(splitParts);
+    const total = files.length + splitNames.length;
     let completed = 0;
     const failed: string[] = [];
     // Blob values: the payload is disk-backed by the browser and never
@@ -829,6 +1010,26 @@ export async function downloadCharacterToCache(
           failed.push(filename);
         }
       }));
+    }
+
+    // F-057 split files: blocks → reassemble → verify both md5 layers →
+    // store under the ORIGINAL logical name, so cache payload keys, meta
+    // name lists (charRequiredFiles) and VFS paths all agree with what the
+    // engine opens.
+    for (const logicalName of splitNames) {
+      try {
+        downloadedFiles[logicalName] = await fetchSplitFile(
+          splitParts[logicalName],
+          (p) => `${source}/${char.id}/${p}`,
+          assetVersionQuery(char),
+          `${char.id}/${logicalName}`
+        );
+        completed++;
+        emitProgress(entry, Math.round((completed / total) * 100), `Downloaded ${logicalName}`);
+      } catch (e) {
+        console.warn(`Error downloading ${logicalName} (parts):`, e);
+        failed.push(logicalName);
+      }
     }
 
     // TRANSACTIONAL: if any files failed, do NOT cache the partial download.

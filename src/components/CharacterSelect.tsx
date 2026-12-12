@@ -14,6 +14,7 @@ import {
   getCharacters,
   getRosterSources,
   charRef,
+  charRequiredFiles,
   splitCharRef,
   portraitUrl,
   assetImgFallbackUrl,
@@ -308,7 +309,10 @@ export default function CharacterSelect({
     // there, mark as cached and skip the actual download.
     // Pass the required file list so partial downloads (from a previous bug)
     // are NOT marked as cached — isCharacterCached validates all files present.
-    isCharacterCached(charId, info.files)
+    // charRequiredFiles adds the F-057 `parts` split files: at the asset
+    // repo's cutover an oversized name lives only in `parts`, but the cache
+    // record must hold it too before a character counts as ready.
+    isCharacterCached(charId, charRequiredFiles(info))
       .then((alreadyCached) => {
         if (alreadyCached) {
           setDownloadStates(prev => ({

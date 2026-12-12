@@ -1605,3 +1605,39 @@ manifest preview/apply, gated cutover), and an INSTRUCTIONS.md pointer.
   reset --hard origin/main. Remote refs are the source of truth.
 - Next (this repo): character-downloader `parts` consumer, then the gated
   DemoAssets cutover. Phases in DemoAssets SPLITTING.md section 3.
+
+## Session (2026-12-12) — F-057 phase 2: the downloader consumes the `parts` contract
+
+Implemented the game side of the block-partitioning scheme. Dormant until
+DemoAssets' phase-3 cutover (no manifest entry carries `parts` today, so
+players see zero change this deploy — the code only runs for entries that do).
+
+- character-downloader.ts: AssetBlock / SplitFileParts types +
+  CharacterInfo.parts; fetchSplitFile fetches blocks in parallel on the SAME
+  transport (direct jsDelivr with the ?v= stamp, /api/cdn fallback per
+  block), enforces per-block size+md5, retries PER BLOCK across 3 rounds
+  (good blocks never re-fetched), concatenates in manifest ORDER, enforces
+  whole-file size+md5, returns a Blob. downloadCharacter +
+  downloadCharacterToCache union files ∪ parts via charRequiredFiles and
+  store/inject reassembled bytes under the ORIGINAL names — VFS paths,
+  IndexedDB payload keys, cache-meta name lists and the netplay fingerprint
+  stay stable. Presence checks updated in CharacterSelect + match-prep.
+  Stages never carry parts (the split tool is characters-only).
+- src/lib/md5.ts (new): incremental RFC-1321 MD5, pure TS — WebCrypto has no
+  MD5; used ONLY for download integrity. Verified against node:crypto
+  (RFC vectors, random buffers incl. 16 MiB+7, chunked-update equivalence).
+- Verified: 24-check bun battery (scripts/verify-f057-parts.ts) — happy
+  path byte-identical + each block fetched once; a corrupted block is
+  retried ALONE (bad block 2 fetches, good block 1); permanent corruption
+  fails transactionally naming the block; tampered size/md5 rejected;
+  non-lexical part names reassemble by manifest order, not path sort.
+  tsc clean; next build 16/16.
+- sync-demo-assets.py: the docstring overclaim (embedded Nawaf-AlHussain
+  token has write on DemoAssets) is corrected to the verified reality
+  (read-only, push=False, 403) + a require_push preflight now fails BEFORE
+  the multi-GB clone/fetch when the token cannot write DemoAssets.
+- Phase 3 stays gated on THIS commit being deployed: old downloaders cannot
+  read `parts`, so cutting over first would break the 14 affected
+  characters for every current player. SPLITTING.md section 3 owns the gate;
+  the cutover itself is one command chain (split → verify → manifest
+  --apply → git rm, or the gated `cutover`) plus one atomic commit.

@@ -150,11 +150,15 @@
   495.3 MB; Ironfistend.sff 56.4 MB is a state-file-referenced orphan
   absent from every manifest files list; repo/manifest casing mismatches
   (venom, onslaught). Tool self-test battery 9/9 PASS; live census +
-  jsDelivr delivery re-verified post-push. Remaining: (a) implement the
-  game-side `parts` consumer in character-downloader.ts (parallel fetch ->
-  concat -> md5 -> IndexedDB; engine/VFS unchanged), (b) DemoAssets
-  phase-3 cutover (tool-gated), (c) verify --enforce into the upload
-  habit. Phases documented in DemoAssets SPLITTING.md section 3.
+  jsDelivr delivery re-verified post-push. Phase 2 SHIPPED 2026-12-12:
+  character-downloader consumes `parts` (parallel block fetch on the same
+  transport, per-block retry, per-block + whole-file md5 via new
+  src/lib/md5.ts; files ∪ parts presence checks; engine/VFS unchanged;
+  dormant until the cutover; 24-check battery + tsc + build 16/16; the
+  sync-demo-assets.py docstring overclaim fixed + require_push preflight
+  added). Remaining: (a) land this deploy, then the DemoAssets phase-3
+  cutover (tool-gated), (b) verify --enforce into the upload habit. Phases
+  documented in DemoAssets SPLITTING.md section 3.
 - [ ] F-056 follow-up candidates: >20 MB sff/snd chunking (now F-057 —
   phase 1 live on DemoAssets, cutover pending) or a second CDN
   for oversized files (removes the 20-55 MB-per-download proxy leak); edge-

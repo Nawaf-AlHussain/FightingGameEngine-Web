@@ -35,9 +35,16 @@ USAGE
                                         [--manifest] [--keep-tmp]
 
     Token: GITHUB_TOKEN env var, or the token embedded in this web repo's
-    origin remote URL (same convention as gen-stage-thumbs.py). The token
-    needs Contents read on FightingGameEngine/Assets AND Contents read+write
-    on FightingGameEngine/DemoAssets.
+    origin remote URL (same convention as gen-stage-thumbs.py) for reading
+    the SOURCE repo. WRITE access to DemoAssets is a separate matter and a
+    known trap (verified 2026-12): the embedded Nawaf-AlHussain origin token
+    is READ-ONLY on FightingGameEngine/DemoAssets (API permissions
+    .push=False; a real push 403s) — this docstring used to claim read+write
+    and a sync run died at the final push after doing all the work. Pushing
+    requires a token with Contents write on DemoAssets (e.g. a
+    FightingGameEngine-account PAT exported as GITHUB_TOKEN); the require_push
+    preflight below fails fast, before the multi-GB clone/fetch, when the
+    token cannot push.
 
 REPO OVERRIDES (env)
     ASSETS_GH_REPO     source repo  (default FightingGameEngine/Assets)
@@ -128,7 +135,32 @@ def dry_run(token):
           '  Re-run without --dry-run to perform the sync.')
 
 
+def require_push(token):
+    """Fail fast when the token cannot write DST_REPO.
+
+    F-057 reality check: the origin-embedded Nawaf-AlHussain token is
+    read-only on DemoAssets, and this script's docstring used to overclaim
+    write access — a sync run died at the final push after the whole copy.
+    Verify permissions.push via the API BEFORE any clone/fetch.
+    """
+    try:
+        d = api(f'https://api.github.com/repos/{DST_REPO}', token)
+    except Exception as e:
+        print(f'WARNING: could not verify push access on {DST_REPO} ({e}); '
+              'continuing — the final push will fail loudly if the token '
+              'cannot write.')
+        return
+    if not d.get('permissions', {}).get('push'):
+        sys.exit(
+            f'ERROR: the current token has NO write access to {DST_REPO} '
+            '(permissions.push=False). Export GITHUB_TOKEN with Contents '
+            f'write on {DST_REPO} (e.g. a FightingGameEngine-account PAT) '
+            'and re-run — aborting before the multi-GB sync, not after it.'
+        )
+
+
 def real_sync(token):
+    require_push(token)
     work = tempfile.mkdtemp(prefix='demo-assets-sync-')
     if KEEP_TMP:
         print(f'tmp dir (kept): {work}')

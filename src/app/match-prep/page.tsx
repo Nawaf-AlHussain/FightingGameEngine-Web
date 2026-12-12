@@ -19,6 +19,7 @@ import {
   isCharacterCached,
   isStageCached,
   charRef,
+  charRequiredFiles,
   portraitUrl,
   type CharacterInfo,
   type StageInfo,
@@ -128,8 +129,9 @@ function MatchPrepInner() {
     let downloadedAny = false;
 
     const ensureCharacter = async (id: string, info: CharacterInfo, setSlot: SlotSetter) => {
-      // Real cache state first — validates ALL required files are present.
-      const cached = await isCharacterCached(id, info.files);
+      // Real cache state first — validates ALL required files are present
+      // (charRequiredFiles adds the F-057 `parts` split files to the list).
+      const cached = await isCharacterCached(id, charRequiredFiles(info));
       if (cancelled) return;
       if (cached) {
         setSlot(s => ({ ...s, status: 'ready', progress: 100 }));
