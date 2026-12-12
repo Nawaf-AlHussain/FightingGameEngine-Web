@@ -2386,3 +2386,10 @@ ORIGIN tree with ASSETS_GH_REPO=FightingGameEngine/DemoAssets — the cutover
 directly serves it. The web twin's deployment sets
 ASSETS_GH_REPO=FightingGameEngine/Assets: the same split scheme must be applied
 to the Assets repo before that deployment serves real players (TODO item (b)).
+
+Lockstep shape note: since the F-058 pair (origin 5586dec / web aefb318) the two
+ledgers intentionally differ in the F-058 entries' per-tree deployment-audit
+wording — each tree records its own audit truthfully ("== origin/main" vs
+"== web/main", authored-here vs cherry-picked provenance). Everything else
+stays byte-identical across the twins except vercel.json (ASSETS_GH_REPO).
+Future audits: expect exactly those diffs, nothing more.
