@@ -2213,15 +2213,18 @@ function-invocation count).
   a deliberate decision, not a drive-by.
 - Generic zero-length exists() guard in vfs.js (see residual above).
 
-## F-057 — block-partitioning scheme for the >20 MB files: docs + tools shipped self-contained in DemoAssets (push pending permissions), game-side consumer pending
+## F-057 — block-partitioning scheme for the >20 MB files: phase 1 (docs + tools) pushed to DemoAssets main, game-side consumer pending
 
 ### Where the scheme lives
-DemoAssets commit 51e4a6d (STAGED on a local clone at
-/home/z/my-project/DemoAssets — push BLOCKED, see below): SPLITTING.md (the
-whole idea: why, scheme, manifest `parts` contract, phase sequencing, tool
-reference) + tools/split_oversized.py (plan/split/verify/manifest/cutover) +
-an INSTRUCTIONS.md pointer. Anybody cloning DemoAssets gets the full context
-without reading this repo's docs — the user asked for exactly that.
+DemoAssets commit 51e4a6d — PUSHED to DemoAssets main on 2026-12-12
+(3c75e08..51e4a6d): SPLITTING.md (the whole idea: why, scheme, manifest
+`parts` contract, phase sequencing, tool reference) + tools/split_oversized.py
+(plan/split/verify/manifest/cutover) + an INSTRUCTIONS.md pointer. Anybody
+cloning DemoAssets gets the full context without reading this repo's docs —
+the user asked for exactly that. Post-push verification: GitHub API tip
+51e4a6d1; jsDelivr serves all three files 200 both commit-pinned (@51e4a6d…)
+and @main, md5 byte-identical to the local blobs; live census re-run under
+the new token: 15 files / 495.3 MB, all UNSPLIT (phase 3 not run).
 
 ### What the tool census corrected (vs F-056's manifest-based list)
 - 15 files across 14 chars, 495 MB total (F-056 said 14/13). NEW: Ironfist's
@@ -2238,22 +2241,25 @@ without reading this repo's docs — the user asked for exactly that.
   cutover-gate refusal/enforce guard) — all PASS.
 
 ### Phases (sequencing is load-bearing; see SPLITTING.md section 3)
-1. DONE (staged): docs + tools; no content touched.
+1. DONE (pushed 2026-12-12, live as DemoAssets 51e4a6d): docs + tools; no content touched.
 2. TODO here: character-downloader consumes `parts` (parallel block fetches
    → concat → whole-file md5 → IndexedDB under the logical path; engine/VFS
    unchanged; proxy fallback still last resort).
 3. DemoAssets cutover (one atomic commit): split + manifest --apply + git rm
    originals — the tool REFUSES to chain this before phase 2 is deployed.
 
-### Blocker
+### Blocker — RESOLVED 2026-12-12
 The game repo's token (user Nawaf-AlHussain) has READ-ONLY access to
 FightingGameEngine/DemoAssets (GitHub API permissions: push=False; actual
-push attempt: 403 denied to Nawaf-AlHussain). Note the sync-demo-assets.py
-docstring claims the origin-embedded token needs write on DemoAssets —
-reality disagrees. UNBLOCK: grant Nawaf-AlHussain write (or push role) on
-FightingGameEngine/DemoAssets, then `git push origin main` in
-/home/z/my-project/DemoAssets (commit 51e4a6d is ready and inert — docs/tools
-only, no content files, players see zero change).
+push attempt: 403 denied to Nawaf-AlHussain). RESOLUTION: the user supplied
+a PAT of the FightingGameEngine account itself (API: login
+FightingGameEngine, repo scope, push=True on DemoAssets); 51e4a6d went out
+via GIT_ASKPASS fed from the session environment — the token never touched
+.git/config or any file, and the DemoAssets remote URL was de-tokenized in
+the process. STILL TRUE, keep for phase 2: sync-demo-assets.py's docstring
+claims the Nawaf-AlHussain origin token has write on DemoAssets — reality
+disagrees (push=False), so any future sync-demo-assets.py run will still
+403; fix the docstring/flow or grant write before relying on it.
 
 ### Sandbox-note for future sessions
 This sandbox's local clones roll back between messages (observed: local

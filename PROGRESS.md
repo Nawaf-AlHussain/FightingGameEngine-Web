@@ -1572,11 +1572,12 @@ surfaces. Corrections + findings shipped to FINDINGS/TODO (no code change):
   during the probe was a probe bug (percent-encoded ?v= glued onto the
   path); exact-case probes show the char intact.
 
-## Session (2026-12-10) — F-057: block-partitioning docs + tools shipped in DemoAssets (push pending permissions)
+## Session (2026-12-10, push landed 2026-12-12) — F-057: block-partitioning docs + tools shipped in DemoAssets
 
 Per the user's request ("keep documents/tools related to splitting in the
 DemoAssets repo so anyone has context"), the F-056 follow-up now lives where
-the assets live: DemoAssets staged commit 51e4a6d adds SPLITTING.md (why /
+the assets live: DemoAssets commit 51e4a6d (pushed 2026-12-12) adds
+SPLITTING.md (why /
 scheme / manifest `parts` contract / phase sequencing / tool reference),
 tools/split_oversized.py (plan --from-api census, split, verify + guard,
 manifest preview/apply, gated cutover), and an INSTRUCTIONS.md pointer.
@@ -1589,10 +1590,15 @@ manifest preview/apply, gated cutover), and an INSTRUCTIONS.md pointer.
 - Tool verified: live API census + 9-scenario synthetic battery (corruption
   detection, orphan + subdir + case-mismatch injection, cutover gate,
   enforce) — all PASS.
-- BLOCKER: push to DemoAssets is denied (403; the token's user
-  Nawaf-AlHussain has read-only there — sync-demo-assets.py's docstring
-  claims otherwise). Commit 51e4a6d is inert (docs/tools only) and ready;
-  one push lands it once write access is granted.
+- PUSH LANDED (2026-12-12): the user supplied a FightingGameEngine-account
+  PAT (API-verified push=True on DemoAssets); 51e4a6d pushed
+  3c75e08..51e4a6d via GIT_ASKPASS from the session env — token never
+  persisted, DemoAssets remote URL de-tokenized. Verified post-push: GitHub
+  API tip 51e4a6d1; jsDelivr 200 on all three phase-1 files (commit-pinned
+  AND @main), md5 byte-identical to the local blobs; live census re-run
+  under the token: 15 files / 495.3 MB, all UNSPLIT. The Nawaf-AlHussain
+  token remains read-only there — sync-demo-assets.py's docstring still
+  overclaims; fix in phase 2.
 - Sandbox note: the local game-repo clone rolled back between messages
   (main re-materialized at the stale b879528 while origin kept 014257c); a
   first F-057 docs commit landed on the stale base and was redone after
