@@ -1571,3 +1571,31 @@ surfaces. Corrections + findings shipped to FINDINGS/TODO (no code change):
 - Audit self-correction logged: a "Daredevil deleted from the repo" reading
   during the probe was a probe bug (percent-encoded ?v= glued onto the
   path); exact-case probes show the char intact.
+
+## Session (2026-12-10) — F-057: block-partitioning docs + tools shipped in DemoAssets (push pending permissions)
+
+Per the user's request ("keep documents/tools related to splitting in the
+DemoAssets repo so anyone has context"), the F-056 follow-up now lives where
+the assets live: DemoAssets staged commit 51e4a6d adds SPLITTING.md (why /
+scheme / manifest `parts` contract / phase sequencing / tool reference),
+tools/split_oversized.py (plan --from-api census, split, verify + guard,
+manifest preview/apply, gated cutover), and an INSTRUCTIONS.md pointer.
+
+- Census corrections vs F-056: 15 oversized files / 14 chars / 495 MB —
+  Ironfistend.sff (56.4 MB, the largest in the repo) is an orphan absent
+  from every manifest files list; contract updated so `parts` is consumed
+  independently of `files`. Repo-vs-manifest casing mismatches (venom,
+  onslaught) handled case-insensitively.
+- Tool verified: live API census + 9-scenario synthetic battery (corruption
+  detection, orphan + subdir + case-mismatch injection, cutover gate,
+  enforce) — all PASS.
+- BLOCKER: push to DemoAssets is denied (403; the token's user
+  Nawaf-AlHussain has read-only there — sync-demo-assets.py's docstring
+  claims otherwise). Commit 51e4a6d is inert (docs/tools only) and ready;
+  one push lands it once write access is granted.
+- Sandbox note: the local game-repo clone rolled back between messages
+  (main re-materialized at the stale b879528 while origin kept 014257c); a
+  first F-057 docs commit landed on the stale base and was redone after
+  reset --hard origin/main. Remote refs are the source of truth.
+- Next (this repo): character-downloader `parts` consumer, then the gated
+  DemoAssets cutover. Phases in DemoAssets SPLITTING.md section 3.

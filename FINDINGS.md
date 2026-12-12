@@ -2212,3 +2212,52 @@ function-invocation count).
   already documented in the cdn route (content-length rule), so this needs
   a deliberate decision, not a drive-by.
 - Generic zero-length exists() guard in vfs.js (see residual above).
+
+## F-057 — block-partitioning scheme for the >20 MB files: docs + tools shipped self-contained in DemoAssets (push pending permissions), game-side consumer pending
+
+### Where the scheme lives
+DemoAssets commit 51e4a6d (STAGED on a local clone at
+/home/z/my-project/DemoAssets — push BLOCKED, see below): SPLITTING.md (the
+whole idea: why, scheme, manifest `parts` contract, phase sequencing, tool
+reference) + tools/split_oversized.py (plan/split/verify/manifest/cutover) +
+an INSTRUCTIONS.md pointer. Anybody cloning DemoAssets gets the full context
+without reading this repo's docs — the user asked for exactly that.
+
+### What the tool census corrected (vs F-056's manifest-based list)
+- 15 files across 14 chars, 495 MB total (F-056 said 14/13). NEW: Ironfist's
+  Ironfistend.sff (56.4 MB) — the largest file in the repo — is in NO
+  manifest `files` list (state-file-referenced "orphan"), which is why the
+  manifest-based enumeration missed it. Contract consequence: `parts`
+  entries are consumed by the downloader independently of `files`.
+- Repo dir casing vs manifest cdnBase casing disagrees (charsMARVEL/venom on
+  disk vs charsMARVEL/Venom in cdnBase; Onslaught vs onslaught) — all tool
+  matching is case-insensitive; block paths keep real on-disk casing.
+- census + tools verified: plan --from-api live (15 files), and a 9-scenario
+  self-test battery on a synthetic repo (split/verify/corrupt-detect/
+  re-split/manifest dry+apply incl. subdir + orphan + case-mismatch/
+  cutover-gate refusal/enforce guard) — all PASS.
+
+### Phases (sequencing is load-bearing; see SPLITTING.md section 3)
+1. DONE (staged): docs + tools; no content touched.
+2. TODO here: character-downloader consumes `parts` (parallel block fetches
+   → concat → whole-file md5 → IndexedDB under the logical path; engine/VFS
+   unchanged; proxy fallback still last resort).
+3. DemoAssets cutover (one atomic commit): split + manifest --apply + git rm
+   originals — the tool REFUSES to chain this before phase 2 is deployed.
+
+### Blocker
+The game repo's token (user Nawaf-AlHussain) has READ-ONLY access to
+FightingGameEngine/DemoAssets (GitHub API permissions: push=False; actual
+push attempt: 403 denied to Nawaf-AlHussain). Note the sync-demo-assets.py
+docstring claims the origin-embedded token needs write on DemoAssets —
+reality disagrees. UNBLOCK: grant Nawaf-AlHussain write (or push role) on
+FightingGameEngine/DemoAssets, then `git push origin main` in
+/home/z/my-project/DemoAssets (commit 51e4a6d is ready and inert — docs/tools
+only, no content files, players see zero change).
+
+### Sandbox-note for future sessions
+This sandbox's local clones roll back between messages (observed: local
+main re-materialized at its stale conversation-start position b879528 while
+origin kept 014257c; a docs commit landed on the stale base and had to be
+redone after `git reset --hard origin/main`). Remote refs are the source of
+truth; re-sync + re-verify anchors before any docs edit.

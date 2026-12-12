@@ -141,6 +141,19 @@
   heal, generic guard not shipped. Follow-up candidates (none blocks a
   user today): chunk/second-CDN for >20 MB files, bounded s-maxage for
   buffered raw-sourced text assets, generic zero-length exists() guard.
+- [ ] F-057 block partitioning for >20 MB files — scheme + docs + tools are
+  SHIPPED SELF-CONTAINED in DemoAssets (SPLITTING.md +
+  tools/split_oversized.py, staged commit 51e4a6d; push blocked:
+  Nawaf-AlHussain has read-only on FightingGameEngine/DemoAssets — 403 on
+  push, API push=False). Census corrected vs F-056: 15 files / 14 chars /
+  495 MB; Ironfistend.sff 56.4 MB is a state-file-referenced orphan absent
+  from every manifest files list; repo/manifest casing mismatches (venom,
+  onslaught). Tool self-test battery 9/9 PASS. Remaining: (a) grant write
+  access + push the staged commit, (b) implement the game-side `parts`
+  consumer in character-downloader.ts (parallel fetch -> concat -> md5 ->
+  IndexedDB; engine/VFS unchanged), (c) DemoAssets phase-3 cutover
+  (tool-gated), (d) verify --enforce into the upload habit. Phases
+  documented in DemoAssets SPLITTING.md section 3.
 - [ ] F-056 follow-up candidates: >20 MB sff/snd chunking or a second CDN
   for oversized files (removes the 20-55 MB-per-download proxy leak); edge-
   cacheable s-maxage for raw-sourced text assets (.cmd/.cns — deliberate
@@ -344,7 +357,7 @@ GOEXPERIMENT=arenas GOWASM=satconv,signext GOOS=js GOARCH=wasm CGO_ENABLED=0 \
 | F-039 | ✅ Fixed | Dead FILL/16:9 toggle removed (display always fits) |
 | F-040 | ✅ Documented | Docs drift — 9 days of shipped work missing from docs |
 
-Full list: FINDINGS.md (F-001 → F-056).
+Full list: FINDINGS.md (F-001 → F-057).
 
 ---
 
