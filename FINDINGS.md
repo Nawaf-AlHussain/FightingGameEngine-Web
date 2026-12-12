@@ -2298,6 +2298,14 @@ main re-materialized at its stale conversation-start position b879528 while
 origin kept 014257c; a docs commit landed on the stale base and had to be
 redone after `git reset --hard origin/main`). Remote refs are the source of
 truth; re-sync + re-verify anchors before any docs edit.
+NESTED-REPO VARIANT (2026-12-12, F-057 phase 3 session): a rollback once
+left a clone WITHOUT its .git — git then silently bound to the WORKSPACE
+repo above (/home/z/my-project/.git) and a `git reset --hard` meant for the
+clone rewrote the workspace tree (recovered fully from the workspace
+reflog's session-start auto-commit; zero loss). Rule: run
+`git rev-parse --show-toplevel` and match it against the expected clone
+path BEFORE any reset/checkout/add -A in any clone, and after every
+sandbox rollback.
 
 ## F-058 — /play "Missing match parameters" after a phone kill restores the tab as a fresh navigation
 
@@ -2336,3 +2344,45 @@ web-side F-053 FPS HUD — both features coexist, neither reverted.
 fight re-boots from the backup, boot log names the restore, no ErrorState, backup
 retained for the next kill; (C) reload-shaped restore still intact. tsc clean;
 build 16/16.
+
+### Phase 3 — cutover SHIPPED 2026-12-12 (DemoAssets 07620c4 + docs 936187d)
+
+The cutover landed as ONE atomic commit on DemoAssets main: 39 .partNNN blocks
+(16 MB) + splits.json + manifest.json — 14 characters gained `parts`, the 15
+oversized names left every `files` list, Ironfistend.sff covered as an orphan via
+the parts contract, venom/onslaught casing matched case-insensitively. A
+structural deep-compare proved the other 73 characters and every other manifest
+field byte-identical (87 chars before and after).
+
+Deliberate deviation from the designed cutover: the oversized originals are NOT
+git-rm'd yet (grace period). Zero pack-size cost (the blobs are already in
+history); the manifest switch is complete regardless, so no client walks the old
+path; the originals stay as a raw-fallback until a real-player boot confirms the
+flow, then one small commit removes them. `verify --enforce` passes; `plan`
+reports 15/15 SPLIT.
+
+Verification: all 39 parts fetched from jsDelivr at the commit pin — 200 + md5
+byte-identical on @<sha> AND @main; splits.json + manifest.json identity @SHA;
+raw.githubusercontent serves the commit instantly. New jsDelivr behaviour found
+mid-verification (extends the F-056 taxonomy): a TRANSIENT 403, body "Package
+size exceeded the configured limit of 50 MB", on ONE part while three siblings
+from the same directory returned 200; self-healed within minutes on both refs
+(no purge), git blob byte-correct, raw 200 throughout. Consumer coverage by
+design: per-block retry (3 rounds) + per-block /api/cdn proxy fallback.
+
+End-to-end boot proof: production build + deployed env (ASSETS_GH_REPO=
+FightingGameEngine/DemoAssets) served on localhost against the real CDN — the
+boot's network capture shows the DIRECT block fetches
+(.../M.O.D.O.K.snd.partNNN?v=5.r2), both md5 layers pass, the engine boots and
+fights with no BOOT ERROR (`scripts/verify-parts-production.mjs`, committed,
+3/3; checks A+B are jointly sufficient because the split snd is absent from
+`files` and the downloader is transactional). A direct open-fighter.vercel.app
+boot from this sandbox is blocked by the Vercel Security Checkpoint (403 Code
+21, datacenter automation — the same blocker the F-058 deployment audit hit);
+real phones pass it.
+
+Deployment topology settled by vercel.json: open-fighter.vercel.app runs the
+ORIGIN tree with ASSETS_GH_REPO=FightingGameEngine/DemoAssets — the cutover
+directly serves it. The web twin's deployment sets
+ASSETS_GH_REPO=FightingGameEngine/Assets: the same split scheme must be applied
+to the Assets repo before that deployment serves real players (TODO item (b)).

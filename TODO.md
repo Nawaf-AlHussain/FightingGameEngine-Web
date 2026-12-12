@@ -141,24 +141,36 @@
   heal, generic guard not shipped. Follow-up candidates (none blocks a
   user today): chunk/second-CDN for >20 MB files, bounded s-maxage for
   buffered raw-sourced text assets, generic zero-length exists() guard.
-- [ ] F-057 block partitioning for >20 MB files — phase 1 (scheme + docs +
-  tools) is LIVE on DemoAssets main (SPLITTING.md + tools/split_oversized.py,
-  commit 51e4a6d, pushed 2026-12-12 via a FightingGameEngine-account write
-  token after the Nawaf-AlHussain token proved read-only there — 403 on
-  push, API push=False; the sync-demo-assets.py docstring overclaim is
-  still to fix). Census corrected vs F-056: 15 files / 14 chars /
-  495.3 MB; Ironfistend.sff 56.4 MB is a state-file-referenced orphan
-  absent from every manifest files list; repo/manifest casing mismatches
-  (venom, onslaught). Tool self-test battery 9/9 PASS; live census +
-  jsDelivr delivery re-verified post-push. Phase 2 SHIPPED 2026-12-12:
-  character-downloader consumes `parts` (parallel block fetch on the same
-  transport, per-block retry, per-block + whole-file md5 via new
-  src/lib/md5.ts; files ∪ parts presence checks; engine/VFS unchanged;
-  dormant until the cutover; 24-check battery + tsc + build 16/16; the
-  sync-demo-assets.py docstring overclaim fixed + require_push preflight
-  added). Remaining: (a) land this deploy, then the DemoAssets phase-3
-  cutover (tool-gated), (b) verify --enforce into the upload habit. Phases
-  documented in DemoAssets SPLITTING.md section 3.
+- ✅ F-057 block partitioning for >20 MB files — SHIPPED through phase 3
+  (the cutover). Phase 1 (scheme + docs + tools, DemoAssets 51e4a6d) and
+  phase 2 (the parts consumer: parallel block fetch on the same transport,
+  per-block retry, per-block + whole-file md5 via src/lib/md5.ts; files ∪
+  parts presence checks; engine/VFS unchanged; /api/cdn stays the per-block
+  fallback; 24-check battery + tsc + build 16/16; sync-demo-assets.py
+  docstring overclaim fixed + require_push preflight) landed earlier today;
+  phase 3 landed 2026-12-12 as DemoAssets commit 07620c4 — ONE atomic
+  commit with 39 .partNNN blocks + splits.json + manifest.json: 14
+  characters gained `parts`, the 15 oversized names left every `files`
+  list, Ironfistend.sff covered as an orphan via the parts contract,
+  venom/onslaught casing matched case-insensitively; a deep-compare proved
+  the other 73 characters and all other fields byte-identical.
+  Verified: 39/39 parts md5-identical from jsDelivr at the commit pin AND
+  @main; manifest contract served (14 parts entries / 39 blocks); raw
+  serves the commit instantly (proxy fallback source); production-grade
+  boot (next start with the deployed ASSETS_GH_REPO) captured the DIRECT
+  block fetches on the wire — scripts/verify-parts-production.mjs 3/3.
+  New discovery recorded in SPLITTING.md + F-057 addendum: a TRANSIENT
+  jsDelivr 403 ("Package size exceeded the configured limit of 50 MB") on
+  one part mid-burst — self-healed, covered by per-block retry + proxy.
+  Remaining: (a) DemoAssets cleanup commit git-rms the 15 oversized
+  originals (deliberately deferred as a raw-fallback grace period; zero
+  pack cost) after a real phone session confirms a split character;
+  (b) the web twin's deployment consumes FightingGameEngine/Assets
+  (vercel.json ASSETS_GH_REPO) — apply the same scheme there before that
+  deployment serves players; open-fighter.vercel.app is the ORIGIN tree
+  (ASSETS_GH_REPO=DemoAssets per vercel.json + the F-058 audit) so the
+  cutover already serves the game people play; (c) verify --enforce into
+  the upload habit; (d) rotate both PATs that appeared in chat plaintext.
 - ✅ Phone-kill restore closed the last /play hard-fail (F-058): a renderer
   killed mid-fight whose tab returns as a FRESH navigation (PWA relaunch,
   tab-recents restore — Navigation Timing 'navigate', not 'reload') used to
@@ -169,7 +181,9 @@
   the backed-up match; hand-typed /play in a fresh tab still gets the
   guidance error. `scripts/verify-crash-restore.mjs` gates it 11/11.
 - [ ] F-056 follow-up candidates: >20 MB sff/snd chunking (now F-057 —
-  phase 1 live on DemoAssets, cutover pending) or a second CDN
+  SHIPPED through phase 3, DemoAssets cutover 07620c4 live and verified;
+  Assets-repo twin pending before the web deployment serves players) or a
+  second CDN
   for oversized files (removes the 20-55 MB-per-download proxy leak); edge-
   cacheable s-maxage for raw-sourced text assets (.cmd/.cns — deliberate
   decision, poisoning tradeoff documented in the cdn route); generic

@@ -1688,3 +1688,49 @@ used) sat one screen above the decision and was not consulted.
   takes P1/P2/STAGE env overrides for per-deployment rosters (the demo
   default pair is not in the production manifest — F-052 fails it loudly by
   design).
+
+---
+
+## 2026-12-12 — F-057 phase 3: the DemoAssets cutover shipped and verified
+
+### What landed
+- DemoAssets `07620c4` (one atomic commit): 39 .partNNN 16 MB blocks +
+  splits.json + manifest.json with 14 `parts` entries (15 oversized names out
+  of every `files` list; Ironfistend.sff orphan covered; casing matched
+  case-insensitively). Deep-compare proof: 73 other characters byte-identical,
+  all other fields equal. Pushed via the FightingGameEngine-account token
+  (Nawaf-AlHussain is read-only there — API-verified before pushing).
+- Deliberate deviation: the 15 oversized originals are NOT git-rm'd yet —
+  grace period as a raw-fallback until a real-player boot confirms the flow;
+  zero pack cost; verify --enforce passes with them present. Cleanup commit
+  listed as the remaining follow-up.
+- DemoAssets `936187d`: SPLITTING.md section 3 records the shipped cutover,
+  the deviation, the verification record, and the new transient jsDelivr 403
+  class.
+
+### Verification
+- Tool gates: split → verify (15/15 reassembly + md5) → independent
+  cross-check of every splits.json md5 against the on-disk originals (15/15)
+  → manifest dry-run review → apply → verify --enforce PASS.
+- CDN: all 39 parts 200 + md5 byte-identical at the commit pin AND @main;
+  splits.json/manifest.json identity @SHA; raw fallback 200. One transient
+  jsDelivr 403 ("Package size exceeded the configured limit of 50 MB") on a
+  single part mid-burst — self-healed on both refs; documented as a new
+  transient class distinct from F-056's two permanent ones.
+- End-to-end: `scripts/verify-parts-production.mjs` (new, committed) —
+  production build + deployed ASSETS_GH_REPO on localhost, real jsDelivr:
+  block fetches captured on the wire (M.O.D.O.K.snd.partNNN?v=5.r2), both
+  md5 layers, engine boots and fights, 3/3. Direct production boot blocked
+  by the Vercel Security Checkpoint (Code 21) — datacenter automation only.
+- Topology settled: open-fighter.vercel.app = origin tree +
+  ASSETS_GH_REPO=DemoAssets (vercel.json), so the cutover serves the game
+  people play; the web twin consumes FightingGameEngine/Assets (same scheme
+  to be applied there before it serves players — TODO item (b)).
+
+### Process incident (recovered, zero loss)
+- A sandbox rollback had stripped DemoAssets/.git; git silently bound to the
+  workspace repo and a reset --hard meant for the clone rewrote the workspace
+  tree. Restored from the workspace reflog's session-start auto-commit; the
+  game repo (nested, untracked) was never touched. FINDINGS sandbox-note now
+  mandates `git rev-parse --show-toplevel` checks before any reset/checkout.
+>>>>>>> 0073840 (docs+gate: F-057 phase 3 cutover shipped and verified (DemoAssets 07620c4))
