@@ -2298,3 +2298,41 @@ main re-materialized at its stale conversation-start position b879528 while
 origin kept 014257c; a docs commit landed on the stale base and had to be
 redone after `git reset --hard origin/main`). Remote refs are the source of
 truth; re-sync + re-verify anchors before any docs edit.
+
+## F-058 — /play "Missing match parameters" after a phone kill restores the tab as a fresh navigation
+
+**Symptom (user, 2026-12-12)**: mid-fight the phone kills the renderer; when the tab
+comes back, /play throws "Missing match parameters - /play needs ?p1=<char>&p2=<char>&
+stage=<stage-id>…" instead of restoring the fight. The boot log's own banner proved the
+previous boot was a HEALTHY local quick match ("Last activity before the refresh:
+Engine starting... (quick match, bypassing menu) | [boot-timing] boot=12831ms … p1=6197ms
+p2=2209ms stage=1935ms | VFS: warming small UI assets…" — killed during the deferred
+prefetch). Intermittent by restore shape: a crash auto-reload works, a PWA relaunch or
+tab-recents restore fails.
+
+**Root cause**: the clean-URL boot strips ?p1=&p2=&stage= from the address bar and backs
+the query up in sessionStorage (`play-query-backup`). Restore-from-backup only accepted
+(a) Navigation Timing 'reload' (F5 / retry) and (b) a same-mount re-run
+(capturedCleanUrlRef — the Next searchParams-sync double boot). Phones also restore a
+killed tab as a FRESH 'navigate' load — PWA relaunch, tab-recents restore — which
+matched neither leg; the boot then read the (stripped, param-less) live URL and fired
+the hand-typed-URL guidance. The irony: the boot already carried the precise signal —
+the `engine-boot-live` marker (set at every boot start, cleared only by orderly exits,
+survives every restore shape because sessionStorage survives) — but it was consumed
+only by the diagnostic banner, never by the restore decision.
+
+**Fix (`src/app/play/page.tsx`)**: the marker read (prevLive/prevLog) is hoisted to the
+top of bootEngine, ahead of the clean-URL handoff, and becomes restore leg (c):
+`canRestore = backup && (capturedCleanUrlRef || navType === 'reload' || prevLive)`.
+A restore logs "Param-less restore: reusing the clean-URL backup of this match." right
+under the abrupt-death banner. Hand-typed /play in a fresh tab (no marker, no backup,
+'navigate') still gets the guidance error. Cherry-picked from the demo-side fix
+(DemoAssets twin commit 771c017, demo ledger F-051); auto-merged cleanly alongside the
+web-side F-053 FPS HUD — both features coexist, neither reverted.
+
+**Verification**: `scripts/verify-crash-restore.mjs` (new) — 11/11: (A) hand-typed
+/play in a fresh tab still errors with the guidance; (B) in-page navigate mid-boot
+(marker + backup armed, URL stripped — navigate-shaped, the exact user kill) → the
+fight re-boots from the backup, boot log names the restore, no ErrorState, backup
+retained for the next kill; (C) reload-shaped restore still intact. tsc clean;
+build 16/16.

@@ -1641,3 +1641,39 @@ players see zero change this deploy — the code only runs for entries that do).
   characters for every current player. SPLITTING.md section 3 owns the gate;
   the cutover itself is one command chain (split → verify → manifest
   --apply → git rm, or the gated `cutover`) plus one atomic commit.
+
+## Session: December 12, 2026 — Phone-kill restore: /play never hard-fails on a tab restore (F-058)
+
+### Context (user)
+Two asks: confirm the latest commit is deployed, and fix "sometimes i get this" —
+after a phone killed the renderer mid-fight, the restored tab showed "Missing match
+parameters - /play needs ?p1=<char>&p2=<char>&stage=<stage-id>" instead of the fight.
+The pasted boot log carried the diagnosis: the PREVIOUS boot was a healthy local quick
+match (boot-timing through stage=1935ms, killed during the deferred VFS warm), the
+abrupt-death banner fired — and the boot STILL refused to continue.
+
+### Root cause
+The clean-URL boot strips the match query from the address bar and backs it up in
+sessionStorage. Restore-from-backup only accepted Navigation Timing 'reload' (F5) or a
+same-mount re-run (capturedCleanUrlRef). Phones also restore killed tabs as FRESH
+navigations — PWA relaunch, tab-recents restore — where Navigation Timing says
+'navigate': neither leg matched, the boot read the stripped URL, and the hand-typed-URL
+guidance fired. The precise signal (the engine-boot-live marker the banner already
+used) sat one screen above the decision and was not consulted.
+
+### Fix
+- `src/app/play/page.tsx`: the marker read (prevLive/prevLog) is hoisted to the top of
+  bootEngine, ahead of the clean-URL handoff; `canRestore` gains leg (c) `|| !!prevLive`.
+  Restores log "Param-less restore: reusing the clean-URL backup of this match." beneath
+  the abrupt-death banner. Hand-typed /play in a fresh tab (no marker, no backup,
+  'navigate') still gets the guidance error — unchanged semantics where they were right.
+  Cherry-picked from the demo-side fix (DemoAssets twin commit 771c017, demo ledger
+  F-051); auto-merged alongside the F-053 FPS HUD without touching it.
+- `scripts/verify-crash-restore.mjs` (new): real-browser gate for all three restore
+  shapes (fresh-tab hand-typed error preserved; navigate-shaped mid-boot restore
+  re-boots the fight from the backup; reload-shaped restore intact), using the
+  smallest roster character + stage (charRef form `source/id`) for fast CDN boots.
+
+### Verification
+- tsc clean; build 16/16.
+- scripts/verify-crash-restore.mjs: 11/11.

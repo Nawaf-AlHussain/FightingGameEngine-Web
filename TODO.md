@@ -159,6 +159,15 @@
   added). Remaining: (a) land this deploy, then the DemoAssets phase-3
   cutover (tool-gated), (b) verify --enforce into the upload habit. Phases
   documented in DemoAssets SPLITTING.md section 3.
+- ✅ Phone-kill restore closed the last /play hard-fail (F-058): a renderer
+  killed mid-fight whose tab returns as a FRESH navigation (PWA relaunch,
+  tab-recents restore — Navigation Timing 'navigate', not 'reload') used to
+  hit "Missing match parameters" because the clean-URL backup was only
+  consulted for reload-shaped returns. The engine-boot-live marker (the
+  abrupt-death signal the banner already used) is now a restore leg too:
+  any param-less boot on a tab whose previous boot died abruptly re-boots
+  the backed-up match; hand-typed /play in a fresh tab still gets the
+  guidance error. `scripts/verify-crash-restore.mjs` gates it 11/11.
 - [ ] F-056 follow-up candidates: >20 MB sff/snd chunking (now F-057 —
   phase 1 live on DemoAssets, cutover pending) or a second CDN
   for oversized files (removes the 20-55 MB-per-download proxy leak); edge-
@@ -363,7 +372,7 @@ GOEXPERIMENT=arenas GOWASM=satconv,signext GOOS=js GOARCH=wasm CGO_ENABLED=0 \
 | F-039 | ✅ Fixed | Dead FILL/16:9 toggle removed (display always fits) |
 | F-040 | ✅ Documented | Docs drift — 9 days of shipped work missing from docs |
 
-Full list: FINDINGS.md (F-001 → F-057).
+Full list: FINDINGS.md (F-001 → F-058).
 
 ---
 

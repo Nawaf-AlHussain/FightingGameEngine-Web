@@ -1342,22 +1342,46 @@ function PlayPageInner() {
       // before go.run). StrictMode double-mount just resets the counters.
       bootTimingStart();
 
+      // ---- Abrupt-previous-boot marker (crash-restore signal) -------------
+      // Every orderly exit (engine run end, BACK, boot error) clears the
+      // engine-boot-live marker; a renderer killed mid-boot leaves it
+      // behind. Its presence at boot start is the precise "the phone killed
+      // the previous boot on THIS TAB" signal — sessionStorage survives tab
+      // crash-restores, PWA activity relaunches and tab-recents restores.
+      // Read here (not only by the banner below) because the restore
+      // decision needs it.
+      let prevLive: string | null = null;
+      let prevLog = '';
+      try {
+        prevLive = sessionStorage.getItem('engine-boot-live');
+        prevLog = sessionStorage.getItem('engine-bootlog') || '';
+      } catch { /* ignore */ }
+
       // ---- Clean-URL handoff (effective params) ---------------------------
-      // Normal boot: read the live URL. Two param-less cases recover instead
-      // of erroring: (a) F5 / RETRY reload of a stripped URL (Navigation
-      // Timing says 'reload'), (b) a boot re-run later in this same mount —
-      // Next syncs useSearchParams right after our replaceState below, the
-      // cancelled flag aborts the first pass and this restart takes over.
-      // Any other param-less /play is hand-typed → the error below still fires.
+      // Normal boot: read the live URL. Three param-less cases recover
+      // instead of erroring: (a) F5 / RETRY reload of a stripped URL
+      // (Navigation Timing says 'reload'), (b) a boot re-run later in this
+      // same mount — Next syncs useSearchParams right after our
+      // replaceState below, the cancelled flag aborts the first pass and
+      // this restart takes over, (c) the previous boot on this tab died
+      // ABRUPTLY (phone killed the renderer; the boot-live marker above
+      // survived) and the URL was already stripped — phones restore that
+      // tab in different ways (crash auto-reload says 'reload', but a PWA
+      // relaunch or tab-recents restore arrives as a fresh 'navigate'),
+      // and leg (a) alone misses the navigate-shaped restores: the backup
+      // is then the only copy of the match anywhere. Any other param-less
+      // /play is hand-typed → the error below still fires.
       const backupQuery = (() => {
         try { return sessionStorage.getItem(PLAY_QUERY_BACKUP_KEY); } catch { return null; }
       })();
       const navEntry = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
       const liveHasMatch = !!searchParams.get('p1') || searchParams.get('net') === '1';
-      const canRestore = !!backupQuery && (capturedCleanUrlRef.current || navEntry?.type === 'reload');
+      const canRestore = !!backupQuery &&
+        (capturedCleanUrlRef.current || navEntry?.type === 'reload' || !!prevLive);
+      const restoredFromBackup = !liveHasMatch && canRestore;
       const ep: { get(name: string): string | null } =
         liveHasMatch || !canRestore || !backupQuery ? searchParams : new URLSearchParams(backupQuery);
-      if (!liveHasMatch && canRestore) capturedCleanUrlRef.current = true;
+      if (restoredFromBackup) capturedCleanUrlRef.current = true;
 
       // Online (net=1) fights return to the lobby — there is no website
       // select session to go back to mid-flow. Computed here because the
@@ -1501,18 +1525,15 @@ function PlayPageInner() {
       };
 
       {
-        let prevLive: string | null = null;
-        let prevLog = '';
-        try {
-          prevLive = sessionStorage.getItem('engine-boot-live');
-          prevLog = sessionStorage.getItem('engine-bootlog') || '';
-        } catch { /* ignore */ }
         if (prevLive) {
           const last = prevLog.split('\n').filter(Boolean).slice(-3).join('  |  ');
           log('PREVIOUS BOOT ON THIS TAB ENDED ABRUPTLY (likely the phone killed the renderer mid-boot).');
           log('Last activity before the refresh: ' + (last || '(no boot log recorded)'));
         }
         try { sessionStorage.setItem('engine-bootlog', ''); } catch { /* ignore */ }
+        if (restoredFromBackup) {
+          log('Param-less restore: reusing the clean-URL backup of this match.');
+        }
       }
       try { sessionStorage.setItem('engine-boot-live', String(Date.now())); } catch { /* ignore */ }
 
