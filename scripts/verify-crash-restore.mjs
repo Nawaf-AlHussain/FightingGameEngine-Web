@@ -24,8 +24,13 @@ import { chromium } from 'playwright';
 const BASE = process.env.BASE || 'http://127.0.0.1:3311';
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
 // charRef form (source/id) exactly as the select screens pass it; smallest
-// roster character + smallest stage keeps CDN downloads fast.
-const MATCH = '/play?p1=charsStreetFighterII/12_ukyo&p2=charsStreetFighterII/12_ukyo&p2ai=8&stage=Bookshop&qmode=quickvs';
+// roster character + smallest stage keeps CDN downloads fast. Override via
+// env when probing a deployment whose manifest pin differs (e.g. production
+// Assets vs demo DemoAssets rosters do not share ids): P1, P2, STAGE.
+const p1 = process.env.P1 || 'charsStreetFighterII/12_ukyo';
+const p2 = process.env.P2 || p1;
+const stage = process.env.STAGE || 'Bookshop';
+const MATCH = `/play?p1=${encodeURIComponent(p1)}&p2=${encodeURIComponent(p2)}&p2ai=8&stage=${encodeURIComponent(stage)}&qmode=quickvs`;
 
 const results = [];
 const record = (name, pass, info = '') => {
@@ -33,10 +38,10 @@ const record = (name, pass, info = '') => {
   console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${info ? ' — ' + info : ''}`);
 };
 
-async function poll(page, fn, timeoutS, everyMs = 500) {
+async function poll(page, fn, timeoutS, everyMs = 500, ...args) {
   const deadline = Date.now() + timeoutS * 1000;
   while (Date.now() < deadline) {
-    try { if (await page.evaluate(fn)) return true; } catch { /* navigation */ }
+    try { if (await page.evaluate(fn, ...args)) return true; } catch { /* navigation */ }
     await new Promise(r => setTimeout(r, everyMs));
   }
   return false;
@@ -69,6 +74,9 @@ const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-sh
   const err = await poll(page, () => !!document.querySelector('.error-state'), 90);
   record('A: hand-typed /play still errors (no silent boot)', err);
   if (err) {
+    // The boot terminal flushes on rAF, which can land just after the
+    // error-state paint — give the last log line a beat to reach the DOM.
+    await new Promise(r => setTimeout(r, 1200));
     const boot = await fullBoot(page);
     record('A: guidance names the params', boot.includes('Missing match parameters'), boot.slice(-160).replace(/\n/g, ' | '));
   }
@@ -83,11 +91,11 @@ const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-sh
   // written its state (marker + backup + stripped URL) — the renderer dies
   // mid-boot with no orderly exit, then the tab comes back as a fresh
   // navigation. sessionStorage survives both in the browser and here.
-  const armed = await poll(page, () => {
+  const armed = await poll(page, (enc) => {
     const m = sessionStorage.getItem('engine-boot-live');
     const b = sessionStorage.getItem('play-query-backup') || '';
-    return !!m && b.includes('p1=charsStreetFighterII/12_ukyo') && location.search === '';
-  }, 60, 200);
+    return !!m && b.includes('p1=' + enc) && location.search === '';
+  }, 60, 200, encodeURIComponent(p1));
   record('B: boot armed (marker + backup + URL stripped)', armed);
   if (armed) {
     await page.evaluate(() => { window.location.href = '/play'; });

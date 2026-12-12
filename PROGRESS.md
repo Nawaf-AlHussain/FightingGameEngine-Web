@@ -1677,3 +1677,14 @@ used) sat one screen above the decision and was not consulted.
 ### Verification
 - tsc clean; build 16/16.
 - scripts/verify-crash-restore.mjs: 11/11.
+- Deployment audit (2026-12-12): this deployment is current — F-057-era
+  code confirmed live (independent curl fetched /game/vfs.js md5
+  82edada03683 == web/main, 92,777 bytes; pak + manifest identity
+  re-verified) and the F-058 restore confirmed live: a real-browser boot on
+  production captured "Param-less restore: reusing the clean-URL backup of
+  this match." — a line only the F-058 build logs. A full 11/11 re-run
+  against production is blocked by the adaptive Vercel Security Checkpoint
+  (headless automation gets challenged after repeated probes); the gate now
+  takes P1/P2/STAGE env overrides for per-deployment rosters (the demo
+  default pair is not in the production manifest — F-052 fails it loudly by
+  design).
