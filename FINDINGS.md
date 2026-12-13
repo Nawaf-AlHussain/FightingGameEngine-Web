@@ -2393,3 +2393,74 @@ wording — each tree records its own audit truthfully ("== origin/main" vs
 "== web/main", authored-here vs cherry-picked provenance). Everything else
 stays byte-identical across the twins except vercel.json (ASSETS_GH_REPO).
 Future audits: expect exactly those diffs, nothing more.
+
+## F-059 — "Download all characters" sweep: nate + onslaught could not download at all (id-vs-folder casing), fixed via cdnBase-derived paths; roster-wide transport verification + CDN propagation lag for scrubbed assets
+
+### Context (user)
+"Try to download all characters and see if there are any errors" + "I don't want
+any mentions of ikemen or mugen" — a full-roster download audit and a brand sweep
+of the asset bytes players actually receive.
+
+### The bug (found by the sweep, shipped in this commit)
+`downloadCharacter` / `downloadCharacterToCache` built every asset URL as
+`source + '/' + char.id + '/' + filename`. Two roster ids are lowercase while
+their repo folders are capitalized (nate → charsMARVEL/Nate, onslaught →
+charsMARVEL/Onslaught), and BOTH transports are case-sensitive in-tree (direct
+jsDelivr; the /api/cdn proxy's jsDelivr/raw upstreams pass the path through
+untouched). Result: every file of exactly those two characters returned 404 —
+broken since the Marvel-only roster move (530f76f, Oct 2025), masked because the
+roster grid still showed their portraits (portrait URLs come from cdnBase, which
+carries the real folder casing). F-056's census had even noted the casing
+disagreement as a tooling observation; the app-side consequence was not
+connected until the sweep.
+
+**Fix**: `charDownloadDir()` derives the repo-root-relative download directory
+from each entry's OWN `cdnBase` (authoritative per-entry URL base, generated
+from the real folders) with a `source/id` fallback for malformed/legacy
+manifests. Manifest untouched → roster fingerprint unchanged → no netplay/IDB
+ripples. All other chars are unaffected (cdnBase dir ≡ source/id for them).
+
+### Verification
+- Full-roster transport sweep (`scripts/download-all-roster.mjs`, committed to
+  the project toolset, mirrors the app's gates): 87/87 characters — every
+  `files` entry (710) + all 39 parts blocks reassembled with per-block and
+  whole-file md5 (15 split files) + 8 stages + 87 portraits, 0 errors, ~2 GB
+  per full pass. nate/onslaught clean only with the cdnBase fix.
+- Real-app boot proof re-run on the fixed tree:
+  `P1=charsMARVEL/onslaught` (split AND formerly-broken) boots clean —
+  6 block URLs on the wire, both md5 layers pass, `[boot-timing]` reached
+  (verify-parts-production.mjs, 3/3). Local runs need
+  `ASSETS_GH_REPO=FightingGameEngine/DemoAssets` for the .cmd proxy rescue —
+  production gets it from vercel.json; without it the proxy defaults to the
+  Assets repo and .cmd downloads 404 (F-056 class 2 confirmed live).
+- Brand sweep of the served bytes (`scripts/brand-sweep-texts.mjs`): 698/698
+  text assets from jsDelivr @main, 0 non-key ikemen|mugen mentions after
+  purging. The mugenversion parser keys stay (engine contract, never rendered).
+
+### CDN propagation lag (extends F-056 taxonomy)
+After the 97952b5/7b4bb83 asset scrubs, jsDelivr @main served PRE-SCRUB bytes
+for stragglers (Carnage_MMV, Gambit, PrimeSentinelAttack CONFIG, Thanos config,
+LukeCage, Super Skrull, ScarletWitch) despite "finished" purge responses —
+per-path propagation took seconds-to-minutes and needed repeat purges. Players
+downloading during that window got stale comment lines (harmless, engine-
+ignored, invisible in UI/console). All 215 scrub-touched paths purged; final
+sweep 0 hits. `?v=<manifestVersion>` busts BROWSER caches, not jsDelivr's
+branch-ref cache — future content scrubs should purge the changed paths at
+deploy time (scripts/purge-scrubbed-paths.py in the project toolset).
+
+### Online room password option removed (user ask)
+- `public/game/webrtc.js`: the host panel's "Optional room password:" input and
+  the create-URL `&pass=` are gone; the "tell them the password" reminder is
+  gone; the join panel's password input + `&pass=` are gone; QR deep links no
+  longer carry `?p=`; the camera scanner ignores any password segment.
+  `friendlyDeny('badpass')` stays as a defensive message for a stale-link edge.
+- Wire compatibility: the relay already treats missing `pass` as `''`
+  (`searchParams.get('pass') ?? ''`), so passless create/join is accepted by
+  the DEPLOYED worker without a relay change. Relay code itself untouched
+  (password support remains server-side, just never exercised by this UI).
+- Transition hole (accepted): a room created with a password by a cached
+  pre-deploy client can be joined only by that client; rooms TTL out in ~30
+  minutes and glue JS is served no-cache, so the window is negligible.
+- Regression gate: `scripts/verify-room-password-removed.mjs` (committed) —
+  real browser + real relay: host panel has no password input, passless create
+  returns a room code, join panel password-free, console brand-clean. 5/5.

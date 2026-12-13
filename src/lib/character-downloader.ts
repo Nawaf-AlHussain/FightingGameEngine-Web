@@ -241,6 +241,26 @@ export function charRequiredFiles(char: Pick<CharacterInfo, 'files' | 'parts'>):
 }
 
 /**
+ * Repo-root-relative download directory for a character's files, derived from
+ * the entry's OWN cdnBase: "...@main/<source>/<Folder>/". The cdnBase directory
+ * carries the REAL repo folder casing; roster ids can be lowercase while their
+ * folders are capitalized (nate → charsMARVEL/Nate, onslaught →
+ * charsMARVEL/Onslaught), and both transports (direct jsDelivr and the
+ * /api/cdn proxy's GitHub upstreams) are case-sensitive in-tree — building the
+ * path from `source/id` 404s every file of such characters. Falls back to
+ * source/id only when cdnBase is missing or malformed (legacy manifests).
+ */
+function charDownloadDir(char: CharacterInfo): string {
+  const base = char.cdnBase || '';
+  const i = base.indexOf('@main/');
+  if (i >= 0) {
+    const dir = base.slice(i + '@main/'.length).replace(/\/+$/, '');
+    if (dir) return dir;
+  }
+  return (char.source || DEFAULT_SOURCE) + '/' + char.id;
+}
+
+/**
  * Browser URL for a character's big-portrait PNG. Direct jsDelivr when the
  * manifest provided the base (Fast Origin Transfer budget), /api/cdn proxy
  * otherwise and as the <img> onError fallback (see assetImgFallbackUrl).
@@ -532,9 +552,10 @@ export async function downloadCharacter(
   const total = files.length + splitNames.length;
   const failed: string[] = [];
 
-  // Fetch from the character's OWN source folder (chars, charsMARVEL, ...),
-  // but inject into the engine's fixed chars/ namespace (see note above).
-  const source = char.source || DEFAULT_SOURCE;
+  // Fetch from the character's OWN repo folder (via cdnBase — see
+  // charDownloadDir: folder casing can differ from the id), but inject into
+  // the engine's fixed chars/ namespace (see note above).
+  const charDir = charDownloadDir(char);
 
   onProgress?.(0, `Downloading ${char.displayName}...`);
 
@@ -544,7 +565,7 @@ export async function downloadCharacter(
     const batch = files.slice(i, i + BATCH_SIZE);
 
     await Promise.all(batch.map(async (filename) => {
-      const relPath = source + '/' + char.id + '/' + filename;
+      const relPath = charDir + '/' + filename;
       // Character files go into chars/<id>/ in the VFS
       const vpath = `chars/${char.id}/${filename}`;
 
@@ -592,7 +613,7 @@ export async function downloadCharacter(
     try {
       const blob = await fetchSplitFile(
         splitParts[logicalName],
-        (p) => `${source}/${char.id}/${p}`,
+        (p) => `${charDir}/${p}`,
         assetVersionQuery(char),
         `${char.id}/${logicalName}`
       );
@@ -992,7 +1013,7 @@ export async function downloadCharacterToCache(
     // Uint8Array too (CachedFileData), so old records stay readable.
     const downloadedFiles: Record<string, Blob> = {};
 
-    const source = char.source || DEFAULT_SOURCE;
+    const charDir = charDownloadDir(char);
 
     emitProgress(entry, 0, `Downloading ${char.displayName}...`);
 
@@ -1000,7 +1021,7 @@ export async function downloadCharacterToCache(
     for (let i = 0; i < files.length; i += BATCH_SIZE) {
       const batch = files.slice(i, i + BATCH_SIZE);
       await Promise.all(batch.map(async (filename) => {
-        const relPath = source + '/' + char.id + '/' + filename;
+        const relPath = charDir + '/' + filename;
         try {
           downloadedFiles[filename] = await fetchFileVerified(relPath, assetVersionQuery(char), filename);
           completed++;
@@ -1020,7 +1041,7 @@ export async function downloadCharacterToCache(
       try {
         downloadedFiles[logicalName] = await fetchSplitFile(
           splitParts[logicalName],
-          (p) => `${source}/${char.id}/${p}`,
+          (p) => `${charDir}/${p}`,
           assetVersionQuery(char),
           `${char.id}/${logicalName}`
         );

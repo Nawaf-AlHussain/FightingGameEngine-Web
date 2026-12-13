@@ -1733,4 +1733,39 @@ used) sat one screen above the decision and was not consulted.
   tree. Restored from the workspace reflog's session-start auto-commit; the
   game repo (nested, untracked) was never touched. FINDINGS sandbox-note now
   mandates `git rev-parse --show-toplevel` checks before any reset/checkout.
->>>>>>> 0073840 (docs+gate: F-057 phase 3 cutover shipped and verified (DemoAssets 07620c4))
+
+## Session: December 13, 2026 — Roster-wide download audit: nate/onslaught casing bug fixed; room password option removed (F-059)
+
+### Context (user)
+"Try to download all characters and see if there are any errors", "remove
+password setting option in room creation for online play", "no mentions of
+ikemen or mugen". Picked up after the sandbox recycle: the F-057 phase-3
+cutover + scrub commits (07620c4 → 97952b5) were already on DemoAssets main
+from the prior session; this session re-verified them and took the remaining
+asks.
+
+### Work
+- Re-verified the pushed cutover: 39/39 parts + splits.json + manifest md5
+  match commit-pinned jsDelivr; one stale negative cache entry (Warmachine
+  part001 403) healed by purge. Badda_Large_Stage confirmed gone from manifest
+  (8 stages) and disk; stage select is manifest-driven, so the UI is already
+  clean. Residual asset-text brand scrub: 6 more mentions (States.st in-game
+  clipboard text, two comments, two doc lines, tool wording) — DemoAssets
+  7b4bb83 pushed; 101 mugenversion parser keys intentionally kept (engine
+  contract). All 215 scrub-touched paths purged on jsDelivr (per-path
+  propagation lag documented in F-059).
+- Full-roster download sweep found nate + onslaught 404ing EVERY file (id vs
+  folder casing, broken since 530f76f) — fixed with charDownloadDir() deriving
+  paths from each entry's cdnBase (manifest untouched, fingerprint unchanged).
+  Post-fix: 87/87 chars, 710 files, 39 blocks reassembled + md5-verified,
+  8 stages, 87 portraits — 0 errors; served-bytes brand sweep 698/698 clean.
+- Boot proof on the fixed tree: onslaught (split + formerly-broken) boots with
+  6 block fetches on the wire, both md5 layers pass (3/3).
+- Room password option removed from webrtc.js (host + join panels, QR links,
+  scanner); relay wire-compatible as-is; verify-room-password-removed.mjs
+  gate 5/5 (real relay room code created passless).
+- Docs: FINDINGS F-059; TODO untouched (no open-item change); this entry.
+
+### Verification
+- tsc clean; next build clean; room gate 5/5; parts boot 3/3; roster sweep
+  0 errors across three chunked passes; text brand sweep 0 hits.

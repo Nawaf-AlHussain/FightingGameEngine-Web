@@ -73,7 +73,7 @@
   }
 
   // ---------- QR / deep-link pairing (scan-to-join) ----------
-  // The host's room panel renders a QR of <origin>/play?net=1&join=CODE&p=PASS
+  // The host's room panel renders a QR of <origin>/play?net=1&join=CODE
   // (see roomHost). The guest scans it with any phone camera app (opens the
   // site, skips the role screen, auto-joins) or taps "Scan QR" in the join
   // panel and points their camera at the host's screen. Room codes are 6
@@ -84,7 +84,7 @@
       const q = new URLSearchParams(location.search);
       const join = (q.get('join') || '').trim().toLowerCase();
       if (!/^[a-z0-9]{4,16}$/.test(join)) return null;
-      return { join, pass: (q.get('p') || '').trim() };
+      return { join };
     } catch (e) { return null; }
   })();
 
@@ -95,11 +95,10 @@
   let joinBusy = false;
 
   // Deep link a friend can open / scan: straight into the join flow.
-  function joinLink(code, pass) {
+  function joinLink(code) {
     const u = new URL('/play', location.origin);
     u.searchParams.set('net', '1');
     u.searchParams.set('join', code);
-    if (pass) u.searchParams.set('p', pass);
     return u.toString();
   }
 
@@ -144,7 +143,7 @@
 
   // Camera scanner overlay: decodes with jsQR (MIT, vendored) until a deep
   // link or bare room code appears, then fills the join form and fires it.
-  async function scanQrInto(codeInp, passInp, joinBtn) {
+  async function scanQrInto(codeInp, joinBtn) {
     let stream = null;
     let raf = 0;
     const overlay = el('div',
@@ -195,19 +194,16 @@
           if (hit && hit.data) {
             const raw = String(hit.data).trim();
             // Accept the full deep link OR a bare room code; ignore anything else.
-            let code = null, pass = '';
+            let code = null;
             const murl = raw.match(/join=([a-z0-9]{4,16})/i);
             if (murl) {
               code = murl[1].toLowerCase();
-              const mp = raw.match(/[?&]p=([^&\s]+)/i);
-              if (mp) { try { pass = decodeURIComponent(mp[1]); } catch (e2) { pass = mp[1]; } }
             } else if (/^[a-z0-9]{4,16}$/.test(raw)) {
               code = raw;
             }
             if (code) {
               cleanup();
               codeInp.value = code;
-              if (passInp && pass) passInp.value = pass;
               setStatus('QR scanned: ' + code);
               if (joinBtn) joinBtn.click();
               return;
@@ -1094,14 +1090,12 @@
   }
 
   function roomHost(ui, url) {
-    const passInp = ui.mkInput('Optional room password:', 'leave blank for none');
     let ws = null;
     const createBtn = ui.mkBtn('Create room', () => {
       createBtn.disabled = true;
       setStatus('Creating room...');
       let gotRoom = false;
-      ws = new WebSocket(url + (url.includes('?') ? '&' : '?') +
-        'create=1&pass=' + encodeURIComponent(passInp.value.trim()));
+      ws = new WebSocket(url + (url.includes('?') ? '&' : '?') + 'create=1');
       ws.onmessage = async (e) => {
         let m; try { m = JSON.parse(e.data); } catch { return; }
         try {
@@ -1131,7 +1125,7 @@
               const btn = ev && ev.target;
               if (btn) btn.disabled = true;
               try {
-                const img = await qrCanvas(joinLink(m.code, passInp.value.trim()), 232);
+                const img = await qrCanvas(joinLink(m.code), 232);
                 img.style.cssText = 'margin-top:8px;display:block;margin-left:auto;margin-right:auto;' +
                   'image-rendering:pixelated;border:6px solid #fff;border-radius:4px;box-sizing:border-box';
                 panel.appendChild(img);
@@ -1143,7 +1137,6 @@
               }
               if (btn) btn.disabled = false;
             });
-            if (passInp.value.trim()) panel.appendChild(el('div', 'margin-top:6px;color:var(--gray-dark,#2c2c3a)', "Don't forget to tell them the password too."));
             setStatus('Waiting for your friend to join...');
           } else if (m.t === 'peer') {
             setStatus('Friend joined! Connecting...');
@@ -1185,7 +1178,6 @@
 
   function roomJoin(ui, url) {
     const codeInp = ui.mkInput("Your friend's room code:", 'e.g. wkq4vz (or scan their QR)');
-    const passInp = ui.mkInput('Room password (if they set one):', '');
     let ws = null;
     const joinBtn = ui.mkBtn('Join room', () => {
       const code = codeInp.value.trim().toLowerCase();
@@ -1194,7 +1186,7 @@
       setStatus('Joining ' + code + '...');
       let joined = false;
       ws = new WebSocket(url + (url.includes('?') ? '&' : '?') +
-        'join=' + encodeURIComponent(code) + '&pass=' + encodeURIComponent(passInp.value.trim()));
+        'join=' + encodeURIComponent(code));
       ws.onmessage = async (e) => {
         let m; try { m = JSON.parse(e.data); } catch { return; }
         try {
@@ -1242,12 +1234,11 @@
     // Scan QR (camera) - offered wherever a browser can grant the camera;
     // otherwise the code box + deep links cover the flow.
     if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-      ui.mkBtn('Scan QR', () => scanQrInto(codeInp, passInp, joinBtn));
+      ui.mkBtn('Scan QR', () => scanQrInto(codeInp, joinBtn));
     }
     // Deep link (from the host's QR / a shared link): prefill and fire.
     if (AUTO) {
       codeInp.value = AUTO.join;
-      if (AUTO.pass) passInp.value = AUTO.pass;
       joinBusy = true;
       setStatus('Joining from link: ' + AUTO.join + '...');
       setTimeout(() => { try { joinBtn.click(); } catch (e) { joinBusy = false; } }, 0);
