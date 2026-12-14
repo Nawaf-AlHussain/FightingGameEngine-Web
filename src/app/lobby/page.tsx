@@ -14,7 +14,7 @@ import { useWipeNavigation } from '@/components/WipeTransition';
  *   misregistration on the paper side, cream KNOCKOUT where the letters
  *   cross the diagonal (two stacked copies clipped by the same polygon).
  * - A striped contrail ribbon (SVG) sweeps across the headline.
- * - Numbered print-bar menu (01-04) rides on the panel: skewed cream bars,
+ * - Numbered print-bar menu (01-03) rides on the panel: skewed cream bars,
  *   red caret outside the selected row, tick marks on the right edge.
  * - Winged-emblem wordmark block, mission line, corner registration marks.
  * - Full-width arcade deck at the bottom: ARROWS SELECT / PRESS ENTER TO
@@ -28,14 +28,13 @@ import { useWipeNavigation } from '@/components/WipeTransition';
  *   HOST picks the universe and BOTH players pick fighters + stage on the
  *   site's own select screens — synced over the WebRTC bridge — and the
  *   engine boots straight into the fight. Zero engine-side menus.)
- * - ABOUT → /about (project info)
  *
  * SETTINGS is disabled for the public showcase build (FINDINGS F-041): the
  * menu item is gone and /settings redirects to /lobby. To restore, add back
  * { label: 'SETTINGS', action: () => navigate('/settings'), key: 'S' } and
  * its keyboard branch.
  *
- * Keyboard: Enter / Space → selected item · Arrows move · L/O/A shortcuts
+ * Keyboard: Enter / Space → selected item · Arrows move · L/O shortcuts
  * · I → INSTALL APP (only while the browser offers installation).
  * Motion: bars slide in staggered, caret nudges, ribbon + halftone + art
  * crossfade run on transform/opacity loops — all disabled under
@@ -92,9 +91,8 @@ export default function LobbyPage() {
   const menuItems = [
     { label: 'LOCAL PLAY', action: () => navigate('/mode-select'), key: 'L' },
     { label: 'ONLINE PLAY', action: () => navigate('/play?net=1'), key: 'O' },
-    { label: 'ABOUT', action: () => navigate('/about'), key: 'A' },
     // Only offered when the browser can actually install the app —
-    // a menu item with no runtime effect must never render. Prints as 04.
+    // a menu item with no runtime effect must never render. Prints as 03.
     ...(installEvent
       ? [{ label: 'INSTALL APP', action: () => void promptInstall(), key: 'I' }]
       : []),
@@ -116,9 +114,6 @@ export default function LobbyPage() {
     } else if (e.key === 'o' || e.key === 'O') {
       e.preventDefault();
       navigate('/play?net=1');
-    } else if (e.key === 'a' || e.key === 'A') {
-      e.preventDefault();
-      navigate('/about');
     } else if ((e.key === 'i' || e.key === 'I') && installEvent) {
       e.preventDefault();
       void promptInstall();

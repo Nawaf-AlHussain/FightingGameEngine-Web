@@ -2464,3 +2464,16 @@ deploy time (scripts/purge-scrubbed-paths.py in the project toolset).
 - Regression gate: `scripts/verify-room-password-removed.mjs` (committed) —
   real browser + real relay: host panel has no password input, passless create
   returns a room code, join panel password-free, console brand-clean. 5/5.
+
+## F-060 — About section removed from the demo frontend (user ask)
+- `src/app/about/page.tsx` deleted; the route is gone (prod smoke: /about 404).
+- Lobby title screen: the ABOUT print-bar item and its A keyboard shortcut are
+  removed. Menu numbering is index-based, so items print 01 LOCAL PLAY /
+  02 ONLINE PLAY / 03 INSTALL APP (03 only while the browser offers install).
+- `src/styles/game.css`: all `.about*` page styles, entrance/motion rules,
+  reduced-motion selectors, and the `stripeTicker` keyframes (sole consumer was
+  the about ribbon) removed — braces verified balanced, zero `.about` refs left.
+- `scripts/verify-motion.mjs`: /about route + masthead spot-check dropped.
+- Gates: tsc clean (regenerated route types), `next build` 15/15 routes with no
+  /about in the tree, prod server smoke — /lobby 200 (LOCAL PLAY + ONLINE PLAY
+  only), /about 404, /mode-select, /local, /play?net=1 all 200.

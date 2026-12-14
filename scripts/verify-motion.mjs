@@ -133,20 +133,17 @@ record('desktop: roster card hover lifts', dCsHover !== 'none' && !/matrix\(1, 0
 await dpage.evaluate(() => document.querySelector('#hover-probe')?.remove());
 
 // Real-element spot checks on live screens + screenshots
-const routes = ['/', '/mode-select', '/group-select', '/match-prep', '/results', '/progress', '/about', '/settings'];
+const routes = ['/', '/mode-select', '/group-select', '/match-prep', '/results', '/progress', '/settings'];
 for (const r of routes) {
   await dpage.goto(`${BASE}${r}`, { waitUntil: 'networkidle', timeout: 60000 }).catch(() => {});
   await dpage.waitForTimeout(900); // entrances complete (max delay 0.7s + 0.5s dur)
   const real = await dpage.evaluate(() => {
-    const am = document.querySelector('.about__masthead');
     const rt = document.querySelector('.results__title');
     return {
-      aboutMasthead: am ? getComputedStyle(am).animationName : null,
       resultsTitle: rt ? getComputedStyle(rt).animationName : null,
       bodyChildren: document.body.children.length,
     };
   });
-  if (r === '/about' && real.aboutMasthead) record('real /about masthead animates', real.aboutMasthead, 'pressIn');
   if (r === '/results' && real.resultsTitle) record('real /results title animates', real.resultsTitle, 'resultsTitleIn');
   await dpage.screenshot({ path: `${SHOTS}/desktop${r.replace(/\//g, '_') || '_home'}.png` });
 }

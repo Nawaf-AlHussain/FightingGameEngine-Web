@@ -4,7 +4,7 @@
    Rocket Squadron Rive showcase: cream paper, royal blue,
    crimson misregistration, ink panels, hard offset shadows.
    Every chrome screen (lobby, select screens, settings,
-   results, progress, about) is a paper poster; ink survives
+   results, progress) is a paper poster; ink survives
    only as comic panels *on* the paper and behind the fight
    canvas so character art pops in-match.
    ======================================== */
@@ -418,7 +418,6 @@ html.phone-landscape .ss,
 html.phone-landscape .settings,
 html.phone-landscape .progress,
 html.phone-landscape .results,
-html.phone-landscape .about,
 html.phone-landscape .match-prep,
 html.phone-landscape .min-h-screen {
   min-height: calc(100vh / 0.7);
@@ -4019,131 +4018,6 @@ body.fighting {
     padding: 0.8rem 1.5rem;
   }
 }
-
-/* ========================================
-   ABOUT PAGE — paper poster
-   ======================================== */
-.about {
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2rem;
-  position: relative;
-  background: var(--paper);
-}
-.about .bg-grid {
-  background-image: radial-gradient(rgba(16,16,24,0.08) 1.2px, transparent 1.4px);
-  background-size: 13px 13px;
-}
-/* corner registration marks */
-.about__reg {
-  position: absolute; width: 15px; height: 15px; opacity: 0.7; pointer-events: none;
-  background:
-    linear-gradient(currentColor, currentColor) center / 15px 1.5px no-repeat,
-    linear-gradient(currentColor, currentColor) center / 1.5px 15px no-repeat;
-  color: var(--royal);
-}
-.about__reg--tl { top: 14px; left: 16px; }
-.about__reg--tr { top: 14px; right: 16px; }
-.about__content {
-  max-width: 640px;
-  width: 100%;
-  z-index: 1;
-}
-.about__masthead {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  font-size: 0.6rem;
-  font-weight: 700;
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
-  color: var(--ink);
-  margin-bottom: 1.4rem;
-}
-.about__masthead em { font-style: normal; color: var(--crimson); }
-.about__title {
-  font-family: var(--font-poster);
-  font-size: clamp(2.6rem, 6.5vw, 4.2rem);
-  font-weight: 400;
-  text-transform: uppercase;
-  color: var(--royal);
-  line-height: 0.9;
-  letter-spacing: 0.01em;
-  text-shadow: 0.05em -0.03em 0 var(--crimson);
-  margin-bottom: 1rem;
-}
-/* striped contrail divider under the headline */
-.about__ribbon {
-  position: relative;
-  height: 10px;
-  overflow: hidden;
-  margin-bottom: 0.7rem;
-}
-.about__ribbon-stripe {
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(90deg,
-    var(--crimson) 0 26px,
-    var(--paper) 26px 34px,
-    var(--royal) 34px 60px,
-    var(--paper) 60px 68px);
-}
-.about__subtitle {
-  font-size: 0.8rem;
-  letter-spacing: 0.4em;
-  color: var(--ink);
-  font-weight: 700;
-  margin-bottom: 2rem;
-  text-transform: uppercase;
-}
-.about__section {
-  margin-bottom: 1.25rem;
-  padding: 1rem 1.1rem;
-  background: var(--paper-dim);
-  border: 2px solid var(--ink);
-  border-left: 6px solid var(--royal);
-  box-shadow: 4px 4px 0 rgba(16,16,24,0.75);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
-}
-.about__section-title {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  font-size: 0.72rem;
-  letter-spacing: 0.2em;
-  color: var(--royal);
-  font-weight: 700;
-  text-transform: uppercase;
-  margin-bottom: 0.5rem;
-}
-.about__section-num {
-  color: var(--crimson);
-  font-family: var(--font-poster);
-  letter-spacing: 0.08em;
-}
-.about__section-caret {
-  width: 0;
-  height: 0;
-  border-top: 5px solid transparent;
-  border-bottom: 5px solid transparent;
-  border-left: 8px solid var(--crimson);
-}
-.about__section-body {
-  font-size: 0.85rem;
-  color: #3c3828;
-  line-height: 1.6;
-}
-.about__section-body div {
-  margin-top: 0.2rem;
-}
-.about__buttons {
-  display: flex;
-  justify-content: center;
-  margin-top: 1.5rem;
-}
-
 /* ========================================
    MATCH PREPARATION SCREEN — comic VS splash
    Paper backdrop with print-shop halftone, split by two diagonal
@@ -4158,7 +4032,7 @@ body.fighting {
   position: relative;
   padding: 2rem;
   background-color: var(--paper);
-  /* print-shop halftone field (matches the settings/about paper texture) */
+  /* print-shop halftone field (matches the settings paper texture) */
   background-image: radial-gradient(rgba(16, 16, 24, 0.1) 1.2px, transparent 1.4px);
   background-size: 13px 13px;
   color: var(--ink);
@@ -4718,12 +4592,6 @@ body.fighting {
   from { transform: translateX(-130%) skewX(-18deg); }
   to   { transform: translateX(230%) skewX(-18deg); }
 }
-/* about-page ribbon stripes crawl (one pattern period = seamless loop) */
-@keyframes stripeTicker {
-  from { transform: translateX(0); }
-  to   { transform: translateX(-68px); }
-}
-
 /* -- Shared micro-interactions ------------------------------------------
    Cards press INTO the paper (offset shadow shrinks), buttons too.
    Hover lifts are gated behind (hover: hover) so touch taps don't
@@ -4899,35 +4767,6 @@ body.fighting {
   animation: popIn 0.3s var(--ease-pop) 0.7s backwards;
 }
 
-/* -- ABOUT ---------------------------------------------------------------- */
-
-.about__masthead {
-  animation: pressIn 0.45s var(--ease-press) backwards;
-}
-.about__title {
-  animation: pressInCard 0.5s var(--ease-press) 0.1s backwards;
-}
-.about__subtitle {
-  animation: popIn 0.35s var(--ease-pop) 0.35s backwards;
-}
-.about__section {
-  animation: pressIn 0.45s var(--ease-press) 0.3s backwards;
-}
-/* sibling-chain stagger — robust to non-section siblings (ribbon, subtitle) */
-.about__section ~ .about__section { animation-delay: 0.42s; }
-.about__section ~ .about__section ~ .about__section { animation-delay: 0.54s; }
-.about__section ~ .about__section ~ .about__section ~ .about__section { animation-delay: 0.66s; }
-.about__section ~ .about__section ~ .about__section ~ .about__section ~ .about__section { animation-delay: 0.78s; }
-.about__ribbon-stripe {
-  /* oversized so the 68px-period pattern can crawl without exposing gaps */
-  left: -68px;
-  right: -68px;
-  animation: stripeTicker 3.2s linear infinite;
-}
-.about__reg {
-  animation: regMarkBlink 9s steps(1, end) infinite;
-}
-
 /* -- Ambient loops (all screens) ------------------------------------------ */
 
 .ms__bg-wedges::before,
@@ -4975,8 +4814,6 @@ body.fighting {
   .match-prep__rules, .match-prep__buttons .cs__btn-fight,
   .results__content, .results__mode, .results__stat,
   .results__buttons .cs__btn-back, .results__buttons .cs__btn-fight,
-  .about__masthead, .about__title, .about__subtitle, .about__section,
-  .about__ribbon-stripe, .about__reg,
   .ms__bg-wedges::before, .ms__bg-wedges::after,
   .gs__bg-wedges::before, .gs__bg-wedges::after,
   .ms .cs__reg, .gs .cs__reg, .ss .cs__reg {
